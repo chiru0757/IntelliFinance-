@@ -1,8 +1,0 @@
-dist/
-node_modules/
-.env*
-.dev.vars*
-.wrangler/
-*.sqlite*
-*.log
-.DS_Store

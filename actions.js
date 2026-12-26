@@ -239,12 +239,12 @@ function login() {
             .join("")}
           </fieldset>
           <button type="submit" class="primary enter">Sign in as Admin</button>
-          <button type="button" id="cloudLogin">Personal workspace · Sign in or register</button><div class="privacy">${icon("monitor", 17)}<span>Use fictional data only. Changes stay in this browser.</span></div>
+          <button type="button" id="cloudLogin">Open cloud workspace ↗</button><div class="privacy">${icon("monitor", 17)}<span>Demo data stays in this browser. Sign in or register on the cloud site. Use fictional data only.</span></div>
         </form>
       </section>
     </div>`;
   icons();
-  $("#cloudLogin").onclick = () => accountForm("login");
+  $("#cloudLogin").onclick = () => location.assign("https://intellifinance-kc.glassygoose4096.chatgpt.site/");
   const f = $("#signin");
   f.onchange = () => {
     $(".enter").textContent = "Sign in as " + accounts[f.persona.value].label;
