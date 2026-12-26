@@ -1,0 +1,187 @@
+.nav {
+  padding: 9px 11px;
+  gap: 11px;
+  margin-bottom: 2px;
+}
+.nav + .cap {
+  margin-top: 18px;
+}
+.brand {
+  margin-bottom: 24px;
+}
+.opsWrap {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+}
+.opsLine {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: end;
+  margin: 0 0 17px;
+}
+.opsLine label {
+  flex: 1;
+  min-width: 130px;
+}
+.opsLine button {
+  font-size: 0.91rem;
+}
+.opsLine select {
+  min-width: 0;
+  width: 100%;
+}
+.ops {
+  padding: clamp(15px, 2vw, 27px);
+  min-width: 0;
+  overflow: hidden;
+}
+.ops h2 {
+  margin: 0 0 18px;
+}
+.ops p,
+.opsLine p {
+  color: var(--muted);
+  line-height: 1.6;
+  font-size: 0.95rem;
+}
+.ops a {
+  color: #c3b8ff;
+}
+.mapSplit,
+.opsTiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--gap);
+}
+.mapSplit {
+  grid-template-columns: 1fr 1.1fr;
+}
+.opsTiles button {
+  padding: 21px 15px;
+  align-items: flex-start;
+  flex-direction: column;
+  opacity: 1;
+  background: linear-gradient(125deg, #8d83fd31, #4f8dd412);
+  white-space: normal;
+  text-align: left;
+}
+.opsTiles button:disabled {
+  cursor: default;
+  color: white;
+}
+.opsTiles small,
+.branchBar small {
+  color: #cbcde7;
+  font-size: 0.86rem;
+  display: block;
+}
+.opsTiles strong {
+  font: 800 clamp(1rem, 1.68vw, 2rem) Manrope;
+  overflow-wrap: anywhere;
+}
+.opsTiles button:nth-child(2) strong,
+.branchBar b {
+  color: #7ef6e7;
+}
+.india {
+  display: block;
+  width: 100%;
+  height: clamp(285px, 33vw, 470px);
+  filter: drop-shadow(0 4px 20px #6a5aff33);
+}
+.india path {
+  fill: #494972;
+  stroke: #16192f;
+  stroke-width: 1.2;
+}
+.india .lit,
+.india .dim {
+  cursor: pointer;
+  transition: fill 0.18s;
+  fill: #987fff;
+}
+.india .dim {
+  fill: #6960ae;
+}
+.india path[role]:hover,
+.india path[role]:focus {
+  fill: #71eddf;
+}
+.branchBar {
+  width: 100%;
+  border: none;
+  background: none;
+  position: relative;
+  justify-content: space-between;
+  text-align: left;
+  padding: 10px 4px 12px;
+  border-radius: 4px;
+  margin-bottom: 5px;
+}
+.branchBar i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #9181ff, #60e7df);
+  border-radius: 8px;
+}
+.branchBar small {
+  margin-top: 3px;
+}
+.ops .scroll {
+  max-height: 580px;
+  overflow: auto;
+}
+.ops .mini {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.ops .mini small {
+  display: block;
+  color: var(--muted);
+  margin-bottom: 5px;
+}
+.reportGrid .row {
+  flex-wrap: wrap;
+}
+.drop {
+  border: 1px dashed #ae9cfc;
+  padding: 20px;
+  border-radius: 18px;
+}
+.ops .primary {
+  margin-top: 14px;
+}
+.opsLine > button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.ops .scroll table {
+  width: 100%;
+}
+.opsWrap > .opsLine {
+  margin: 0;
+}
+@media (max-width: 1000px) {
+  .opsTiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mapSplit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .opsLine {
+    gap: 7px;
+  }
+  .opsLine button {
+    font-size: 0.84rem;
+    padding: 10px;
+  }
+  .opsTiles button {
+    padding: 15px 9px;
+  }
+}
