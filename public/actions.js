@@ -244,7 +244,14 @@ function login() {
       </section>
     </div>`;
   icons();
-  $("#cloudLogin").onclick = () => accountForm("login");
+  if (location.hostname.endsWith(".github.io")) {
+    const cloudButton = $("#cloudLogin");
+    cloudButton.textContent = "Open cloud workspace ↗";
+    cloudButton.onclick = () => location.assign("https://intellifinance-kc.glassygoose4096.chatgpt.site/");
+    $(".login-form .privacy span").textContent = "Demo data stays in this browser. Sign in or register on the cloud site. Use fictional data only.";
+  } else {
+    $("#cloudLogin").onclick = () => accountForm("login");
+  }
   const f = $("#signin");
   f.onchange = () => {
     $(".enter").textContent = "Sign in as " + accounts[f.persona.value].label;
