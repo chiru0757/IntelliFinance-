@@ -2,7 +2,11 @@
 prefsDefault();
 function prefsDefault() {
   const saved = JSON.parse(localStorage.getItem("ifStyle") || "{}");
-  if (!saved.theme) localStorage.setItem("ifStyle",JSON.stringify({...saved,theme:"Light"}));
+  // Replace the previous automatic light default once, then respect theme changes.
+  if (!localStorage.getItem("ifOriginalPalette")) {
+    localStorage.setItem("ifStyle", JSON.stringify({...saved, theme:"Dark"}));
+    localStorage.setItem("ifOriginalPalette", "1");
+  }
 }
 
 function glassDashboard() {
@@ -58,11 +62,11 @@ function glassDashboard() {
   grid.append(mapCard);
   const issued=funded(), total=db.loans.length;
   const stages=[
-    ["Applications",total,"#258af3"],
-    ["Submitted",db.loans.filter(l=>l.status!=="Draft").length,"#10bfae"],
-    ["Approved",db.loans.filter(l=>l.start || l.status==="Approved").length,"#955cec"],
-    ["Funded",issued.length,"#e24c98"],
-    ["Repaid",issued.filter(l=>l.status==="Closed" && !l.deal?.closed).length,"#f09e24"]
+    ["Applications",total,"#ad91ff"],
+    ["Submitted",db.loans.filter(l=>l.status!=="Draft").length,"#46e2d6"],
+    ["Approved",db.loans.filter(l=>l.start || l.status==="Approved").length,"#64a6ff"],
+    ["Funded",issued.length,"#ff91ae"],
+    ["Repaid",issued.filter(l=>l.status==="Closed" && !l.deal?.closed).length,"#ffc37d"]
   ];
   grid.insertAdjacentHTML("beforeend",`<section class="glass funnel">
     <div class="sectiontitle"><h2>Loan funnel</h2><button class="link" data-act="go:Loans" aria-label="View loans">${icon("arrow-up-right")}</button></div>
