@@ -164,6 +164,7 @@ function render() {
           : (page === "Risk alerts" ? managementAlerts() : "") + listPage()) +
     "</div></main>";
   decorate();
+  glassDashboard();
   $("aside").scrollTop = scroll;
   icons();
 }
