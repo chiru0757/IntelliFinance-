@@ -171,3 +171,22 @@
 .content:has(.collectTools) .list :is(th,td):last-child{padding-right:17px}
 .content:has(.collectTools) .list td:nth-child(3){white-space:normal;min-width:108px}
 .content:has(.collectTools) .person{font-size:12px}
+
+.screenHeading,.dialogHeading{display:flex;align-items:center;gap:12px;min-width:0}
+.screenHeading h1{margin:0;outline:none}
+.dialogHeading h2{flex:1;min-width:0;line-height:1.3}
+#shell .title .navBack,dialog .sectiontitle .navBack{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-height:36px;padding:7px 12px;flex-shrink:0;border-radius:11px;
+  font-weight:580;font-size:13px;line-height:1.2;color:var(--brand);
+  background:#a088ff1a;border:1px solid #ab98fa4f
+}
+#shell .title .navBack:hover,dialog .sectiontitle .navBack:hover{background:#a088ff36}
+.navBack:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.light dialog .dialogHeading{background:#f5f4fffa;color:#232344}
+@media(max-width:680px){
+ .screenHeading{gap:9px;flex-wrap:wrap}
+ .dialogHeading{gap:8px}
+ .dialogHeading h2{font-size:16px}
+ #shell .title .navBack,dialog .sectiontitle .navBack{padding:8px 10px;min-height:39px}
+}
