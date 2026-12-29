@@ -200,6 +200,7 @@ const accounts = {
 function login() {
   modal.close();
   modal.replaceChildren();
+  bookView.reset();
   shell.classList.remove("open");
   db = null;
   role = username = null;
@@ -516,7 +517,8 @@ function loanView(id) {
   if (l.status === "Active")
     actions =
       btn("Record EMI", "payment:" + id, "wallet", "primary") +
-      btn("Log follow-up", "note:" + id, "message-square");
+      btn("Log follow-up", "note:" + id, "message-square") +
+      (s.overdue ? btn("Promise to pay", "ptpNew:" + id, "calendar-check") : "");
   if (["Pending", "Approved"].includes(l.deal?.state) || l.status === "Settled")
     actions = btn("Settlement details", "deal:" + id);
   else if (l.status === "Active") actions += btn("Settlement", "deal:" + id);
