@@ -153,9 +153,9 @@ const bookView = (() => {
         return '<button class="bkRow" data-act="ptpDesk:scope:'+k+'">'+k+'<span>'+compact(sum(records,p=>p.value))+'</span><b>'+records.length+'</b></button>';
       }).join("")+'<div class="ptpBtns">'+btn("New PTP","ptpNew","plus")+btn("History","ptpDesk:scope","history")+'</div>');
   }
-  function overview(){
+  function overview(charts=""){
     const ls=loans(),s=summaryFor(ls);
-    return filters()+cards(s)+split(s)+
+    return filters()+charts+cards(s)+split(s)+
       '<div class="bkGrid">'+riskBox(s)+ptpBlock(ls)+mix(s)+'</div>'+
       '<div class="bkGrid bookVisuals">'+funnel(ls)+heatmap()+'</div>';
   }
