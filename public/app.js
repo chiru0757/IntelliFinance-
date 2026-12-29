@@ -211,9 +211,9 @@ function series(v, w, h, max, id, c, small = false) {
   );
 }
 function overview() {
-  return bookView.overview() +
-    '<div class="panels"><section class="glass trend">' + trend() +
-    "</section>" + donut() + "</div>" + quickLinks() +
+  const charts = '<div class="panels overviewCharts">' + donut() +
+    '<section class="glass trend">' + trend() + '</section></div>';
+  return bookView.overview(charts) + quickLinks() +
     (bookView.locations().length === branches.length ? pulse() : "") +
     '<section class="glass recent"><div class="sectiontitle"><h2>Recent applications</h2>' +
     btn("View all", "bookDetail:applications", "", "link") +
@@ -284,51 +284,39 @@ function trend() {
   );
 }
 function donut() {
-  let a = bookView.loans().filter(l => l.status === "Active"),
-    total = a.length,
-    parts = products.map((p) => a.filter((l) => l.product === p).length),
-    offset = 0;
-  return (
-    '<section class="glass portfolio"><div class="sectiontitle"><h2>Loan portfolio</h2>' +
-    btn("", "bookDetail:active", "info", "info") +
-    '</div><div class="split"><div class="ring"><svg viewBox="0 0 140 140"><circle cx="70" cy="70" r="58" fill="none" stroke="#ffffff10" stroke-width="17"/>' +
-    parts
-      .map((n, i) => {
-        let len = (n / (total || 1)) * 100,
-          html =
-            '<circle pathLength="100" transform="rotate(-90 70 70)" cx="70" cy="70" r="58" fill="none" stroke="' +
-            colors[i] +
-            '" stroke-width="17" stroke-dasharray="' +
-            Math.max(0, len - 0.84) +
-            ' 100" stroke-dashoffset="-' +
-            offset +
-            '"><title>' +
-            products[i] +
-            " · " +
-            n +
-            "</title></circle>";
-        offset += len;
-        return html;
-      })
-      .join("") +
-    "</svg><div><strong>" +
-    total +
-    '</strong><small>Active loans</small></div></div><div class="parts">' +
-    parts
-      .map(
-        (n, i) =>
-          '<button data-act="bookProduct:' +
-          products[i] +
-          '">' +
-          dot(i) +
-          products[i] +
-          "<b>" +
-          n +
-          "</b></button>",
-      )
-      .join("") +
-    "</div></div></section>"
-  );
+  const live = bookView.loans().filter(l => l.status === "Active");
+  const parts = products.map(product => {
+    const loans = live.filter(l => l.product === product);
+    return {product, count: loans.length, value: sum(loans, l => Math.max(0, stats(l).pending))};
+  });
+  const total = sum(parts, part => part.value);
+  let offset = 0;
+  const arcs = parts.map(({product, value}, i) => {
+    if (!value) return "";
+    const length = value * 100 / total;
+    const gap = length === 100 ? 0 : Math.min(.84, length / 5);
+    const arc = `<circle pathLength="100" transform="rotate(-90 70 70)" cx="70" cy="70" r="58"
+      fill="none" stroke="${colors[i]}" stroke-width="17" stroke-dasharray="${length-gap} 100"
+      stroke-dashoffset="-${offset}" data-act="bookProduct:${product}">
+      <title>${product} · ${money(value)} · ${pct(value,total)}</title></circle>`;
+    offset += length;
+    return arc;
+  }).join("");
+  return `<section class="glass portfolio"><div class="sectiontitle"><h2>Loan portfolio</h2>
+    ${btn("", "bookDetail:portfolio", "info", "info")}</div>
+    <div class="split"><div class="ring">
+      <svg viewBox="0 0 140 140" aria-label="Outstanding principal by product">
+        <circle cx="70" cy="70" r="58" fill="none" stroke="#9999bd26" stroke-width="17"/>${arcs}
+      </svg>
+      <button class="ringValue" title="${money(total)}" data-act="bookDetail:portfolio">
+        <strong>${compact(total)}</strong><small>${live.length} active loans</small>
+      </button>
+    </div>
+    <div class="parts">${parts.map(({product,count,value},i) =>
+      `<button data-act="bookProduct:${product}" title="${money(value)} · ${pct(value,total)}">
+        ${dot(i)}<span>${product}<small>${count} ${count===1?"loan":"loans"}</small></span>
+        <b>${compact(value)}</b></button>`).join("")}</div>
+    </div></section>`;
 }
 const loanHead = [
   "Applicant",
