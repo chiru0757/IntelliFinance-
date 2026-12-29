@@ -106,3 +106,38 @@
 .bkAges button{flex:1;display:grid;font-size:11px;padding:6px 2px;gap:2px}
 .bkAges b{font-size:14px}
 @media(max-width:440px){.bkMonth button:first-child{width:100%;display:flex;justify-content:space-between;padding:8px}.bkMonth input{max-width:100%}.bkTabs button{padding-inline:4px}}
+
+/* Keep the portfolio first at every screen width. */
+.overviewCharts{grid-template-columns:minmax(375px,1fr) minmax(0,1.12fr)}
+.panels.overviewCharts .trend{grid-column:auto}
+.overviewCharts .split{flex-direction:row;gap:14px;padding:14px 18px 22px}
+.overviewCharts .ring{flex:0 0 auto;width:min(48%,240px)}
+.overviewCharts .ring circle[data-act]{cursor:pointer;transition:stroke-width .18s}
+.overviewCharts .ring circle[data-act]:hover{stroke-width:20}
+.overviewCharts .ringValue{display:grid;position:relative;justify-items:center;gap:2px;border:none;background:none;padding:0}
+.overviewCharts .ringValue strong{font-size:clamp(17px,1.55vw,26px);letter-spacing:-.04em}
+.overviewCharts .ringValue small,.overviewCharts .parts small{font-size:11px;color:var(--muted);font-weight:450}
+.overviewCharts .parts{grid-template-columns:1fr;gap:0}
+.overviewCharts .parts button{padding:10px 2px;gap:7px;text-align:left;border-radius:0}
+.overviewCharts .parts button+button{border-top:1px solid var(--edge)}
+.overviewCharts .parts small{display:block;margin-top:2px}
+.overviewCharts .parts b{white-space:nowrap}
+@media(max-width:1260px) and (min-width:801px){
+ .overviewCharts{grid-template-columns:minmax(325px,.9fr) minmax(0,1.1fr)}
+ .overviewCharts .split{flex-direction:column;padding:4px 12px 12px;gap:3px}
+ .overviewCharts .parts{grid-template-columns:1fr 1fr;column-gap:10px}
+ .overviewCharts .parts button{font-size:11px;gap:4px;padding:5px 0}
+ .overviewCharts .parts button:nth-child(2){border-top:0}
+ .overviewCharts .ring{width:170px}
+}
+@media(max-width:800px){
+ .overviewCharts{grid-template-columns:minmax(0,1fr)}
+ .overviewCharts .ring{width:min(44%,195px)}
+}
+@media(max-width:480px){
+ .overviewCharts .split{flex-direction:column;gap:6px;padding:5px 12px 14px}
+ .overviewCharts .ring{width:178px}
+ .overviewCharts .parts{grid-template-columns:1fr 1fr;column-gap:10px}
+ .overviewCharts .parts button{padding:6px 0;gap:4px;font-size:11px;flex-wrap:wrap}
+ .overviewCharts .parts button:nth-child(2){border-top:0}
+}
