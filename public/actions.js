@@ -15,9 +15,11 @@ function fault(e) {
   else toast(e.message || e);
 }
 function show(title, body, wide = false) {
+  workspaceTrail.enteringDialog();
   modal.className = wide ? "wide" : "";
   modal.innerHTML =
-    '<div class="sectiontitle"><h2>' +
+    '<div class="sectiontitle dialogHeading">' +
+    btn("Back", "back", "arrow-left", "navBack") + '<h2>' +
     esc(title) +
     "</h2>" +
     btn("", "close", "x") +
@@ -198,6 +200,7 @@ const accounts = {
   },
 };
 function login() {
+  workspaceTrail.reset();
   modal.close();
   modal.replaceChildren();
   bookView.reset();
@@ -1075,9 +1078,11 @@ const handlers = {
       },
     ),
   menu: () => shell.classList.toggle("open"),
-  close: () => modal.close(),
+  close: workspaceTrail.dismiss,
+  back: workspaceTrail.back,
   more: () => {
     limit += 24;
+    workspaceTrail.sync();
     $("#results").innerHTML = results();
   },
 };
@@ -1110,6 +1115,7 @@ document.addEventListener("input", (e) => {
   if (e.target.id === "filter") {
     query = e.target.value;
     limit = 12;
+    workspaceTrail.sync();
     $("#results").innerHTML = results();
   }
 });
@@ -1117,10 +1123,17 @@ document.addEventListener("change", (e) => {
   if (e.target.id === "status") {
     filter = e.target.value;
     limit = 12;
+    workspaceTrail.sync();
     $("#results").innerHTML = results();
   }
   if (e.target.id === "range") {
     range = +e.target.value;
+    workspaceTrail.sync();
     $(".trend").innerHTML = trend();
   }
+});
+
+modal.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  workspaceTrail.back();
 });
