@@ -36,7 +36,7 @@ function glassDashboard() {
   mapCard.className="glass network";
   mapCard.innerHTML = `<div class="sectiontitle"><h2>Branch network</h2>
     <button class="link" data-act="bookMap" aria-label="Open India map">${icon("arrow-up-right")}</button></div>
-    <small>Top branches by disbursement</small>
+    <small>Top branches by disbursement · city pins</small>
     <div class="sphere"><svg viewBox="0 0 612 696" aria-hidden="true"><defs>
       <pattern id="dotsIndia" patternUnits="userSpaceOnUse" width="12" height="12"><circle cx="6" cy="6" r="4.6" fill="white"/></pattern>
     </defs><g fill="url(#dotsIndia)">${indiaData.locations.map(s=>`<path d="${s.path}"/>`).join("")}</g></svg>
@@ -45,11 +45,12 @@ function glassDashboard() {
     <a class="credit" href="lib/map-license.txt">MapSVG / SVG Maps · adapted · CC BY 4.0</a>`;
   const coords = {Bengaluru:[39,74],Mysuru:[37,76],Pune:[30,61],Chennai:[45,73],Hyderabad:[40,63],"New Delhi":[35,33],Kolkata:[62,50],Ahmedabad:[24,49]};
   function pin(branch) {
-    const [x,y]=coords[branch];
+    const office = branches.find(b=>b.branch === branch);
+    const [x,y]=coords[office.city];
     const sphere=mapCard.querySelector(".sphere");
     sphere.style.setProperty("--x",x+"%");
     sphere.style.setProperty("--y",y+"%");
-    sphere.querySelector("b").textContent=branch;
+    sphere.querySelector("b").textContent=office.area || office.city;
   }
   pin(amounts[0].branch);
   mapCard.querySelectorAll(".cities button").forEach((el,i)=>{
