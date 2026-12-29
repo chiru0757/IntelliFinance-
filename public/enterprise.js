@@ -52,6 +52,11 @@ function initOps() {
         if (x.paid)
           l.entries.push({
             kind: "EMI",
+            // These entries are reconstructed from the fictional opening schedule.
+            ...(doc(l, checklist[0])?.name === "Sample record" ? {
+              mode: ["Digital","Cash","Digital","RTGS","Cheque","Digital","Cash"][(Number(l.id.slice(3)) + l.entries.length) % 7],
+              sampleMode: true,
+            } : {}),
             date: x.paid,
             cash: x.total,
             principal: x.principal,
@@ -75,7 +80,8 @@ function journal(ls = funded()) {
         b.id.localeCompare(a.id, undefined, { numeric: true }),
     );
 }
-function receipt(l, v, date, ref) {
+function receipt(l, v, date, ref, mode) {
+  if (!bookView.modes.includes(mode)) throw Error("Choose a payment method.");
   const n = stats(l).next,
     prev = l.partial || 0;
   if (
@@ -94,6 +100,7 @@ function receipt(l, v, date, ref) {
   const interest = Math.min(v, Math.max(0, n.interest - prev));
   l.entries.push({
     kind: "EMI",
+    mode,
     cash: v,
     principal: v - interest,
     interest,
@@ -140,6 +147,7 @@ function payment(id) {
       ["Remaining EMI", money(due)],
     ]) +
       amountField("Received (₹)", "value", due, due) +
+      bookView.methodField() +
       field("Receipt reference (optional)", "ref", "", "text", "") +
       field(
         "Received on",
@@ -151,7 +159,7 @@ function payment(id) {
       "<p>Full or partial payment, applied to interest first. Sample data only.</p>",
     "Record payment",
     (d) => {
-      receipt(l, +d.value, d.date, d.ref);
+      receipt(l, +d.value, d.date, d.ref, d.mode);
       return save(id + " · EMI " + money(+d.value), () => loanView(id));
     },
   );
@@ -187,6 +195,7 @@ function reverse(id) {
       l.status = "Active";
       l.entries.push({
         kind: "EMI reversal",
+        mode: e.mode || "Unrecorded",
         date: today,
         cash: -e.cash,
         interest: -e.interest,
@@ -263,6 +272,7 @@ function deal(id) {
   form(
     "Record settlement receipt",
     info +
+      bookView.methodField() +
       amountField(
         "Received (₹)",
         "value",
@@ -276,6 +286,7 @@ function deal(id) {
       d.received += v;
       l.entries.push({
         kind: "Settlement",
+        mode: x.mode,
         date: today,
         cash: v,
         principal: v,
@@ -640,6 +651,7 @@ function entry(id) {
   show(
     e.kind + " · " + id,
     mini([
+      ["Method", e.mode || "Unrecorded"],
       ["Date", fmt(e.date)],
       ["Customer", borrower(l).name],
       ["Reference", e.ref || e.id],
