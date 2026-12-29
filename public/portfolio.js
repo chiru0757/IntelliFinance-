@@ -214,7 +214,7 @@ const bookView = (() => {
     group=levels[Math.min(keys.length,levels.length-1)];
   }
   function refresh(){
-    modal.close();
+    workspaceTrail.leaveDialog();
     if(page!=="Overview")return go("Overview");
     render();
   }
@@ -309,7 +309,13 @@ const bookView = (() => {
     const p=promises([l])[0];
     return p ? esc(ptpState(p).status+" · "+money(p.value)+" · "+fmt(p.due,false)) : "—";
   }
-  return {overview,loans,locations,flow,reset,modes,methodField,promiseLabel};
+  const position = () => ({scope:{...scope}, group, period});
+  function restorePosition(state) {
+    scope = {...state.scope};
+    group = state.group;
+    period = state.period;
+  }
+  return {overview,loans,locations,flow,reset,modes,methodField,promiseLabel,position,restorePosition};
 })();
 
 // Collections has independent filters so opening it from a branch requires no
