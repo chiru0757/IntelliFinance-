@@ -1,5 +1,5 @@
 "use strict";
-const branches = [
+const cityOffices = [
   [
     "South",
     "Karnataka",
@@ -15,17 +15,86 @@ const branches = [
   ["North", "Capital", "Delhi", "New Delhi", "New Delhi", "Nisha Singh"],
   ["East", "Bengal", "West Bengal", "Kolkata", "Kolkata", "Amit Das"],
   ["West", "Gujarat", "Gujarat", "Ahmedabad", "Ahmedabad", "Dev Patel"],
-].map(([zone, region, state, district, branch, owner]) => ({
-  zone,
-  region,
-  state,
-  district,
-  branch,
-  owner,
-}));
+];
+// Fictional service locations. Keep existing city IDs for earlier loans.
+const localOffices = {
+  Bengaluru: ["BTM Layout", "Jayanagar", "JP Nagar", "Koramangala", "Indiranagar", "Whitefield"],
+  Mysuru: ["Kuvempunagar", "Vijayanagar", "Gokulam"],
+  Pune: ["Kothrud", "Baner", "Hadapsar"],
+  Chennai: ["Anna Nagar", "T Nagar", "Velachery"],
+  Hyderabad: ["Banjara Hills", "Jubilee Hills", "Kukatpally"],
+  "New Delhi": ["Connaught Place", "Chanakyapuri", "Lodhi Road"],
+  Kolkata: ["Ballygunge", "Gariahat", "Park Street"],
+  Ahmedabad: ["Navrangpura", "Maninagar", "Satellite"],
+};
+const branches = cityOffices.flatMap(([zone,region,state,district,city,owner]) =>
+  ["", ...localOffices[city]].map(area => ({
+    zone,region,state,district,city,area,owner,
+    branch: area ? city + " · " + area : city,
+  })),
+);
+
+// Add once to the browser practice book. Never merge examples into cloud books.
+function addLocalExamples() {
+  if (db.localExamplesVersion || typeof cloud === "undefined" || cloud) return;
+  const first = "Aditya Ishita Mohit Tanvi Krish Megha Sai Divya Siddharth Neel Kavitha Ishan Pallavi Arvind Sneha Varun Anjali Tejas".split(" ");
+  const last = ["Kulkarni", "Gowda", "Menon", "Bhat", "Das", "Shah"];
+  const offsets = [11, 102, 39, 76, 20, 55, 127, 8, 62];
+  const notes = [
+    "Borrower requested a call after the next salary credit.",
+    "Missed the scheduled call. Try again tomorrow.",
+    "Sent the instalment breakdown and arranged a follow-up.",
+    "Requested a branch visit to discuss the unpaid instalments.",
+  ];
+  db.promises ??= [];
+  branches.filter(b => b.area).forEach((b,i) => {
+    // Pair a recent disbursement with an older account in collections.
+    for (const past of [true,false]) {
+      const j = 2*i + Number(!past);
+      const start = past ? month(day(today,-offsets[i%offsets.length]),-5) :
+        day(today,-(i*3 % Math.min(24,Number(today.slice(-2)))));
+      const customer = {
+        id: "C"+(1201+db.customers.length),
+        name: first[j%first.length]+" "+last[Math.floor(j/first.length)],
+        city: b.city, branch: b.branch, created: start,
+        phone: "000001"+String(j).padStart(4,"0"),
+        email: "sample.area"+j+"@example.invalid",
+      };
+      db.customers.push(customer);
+      const l = {
+        id:"LN-"+(2401+db.loans.length), customer:customer.id, branch:b.branch,
+        product:products[(i+Number(!past))%products.length],
+        amount:(12+(j*13)%37)*10000, term:[18,24,36][j%3],rate:10.5+(j%7)*.5,
+        created:start,start,status:"Active",payments:[],localExample:true,
+      };
+      db.loans.push(l);
+      for(const kind of checklist)db.files.push({
+        loan:l.id, kind, name:"Sample record", status:"Verified",text:customer.name,created:start,
+      });
+      if(!past) continue;
+      const plan=schedule(l);
+      l.payments=plan.slice(0,4).map(x=>x.due);
+      const owner=staff[i%staff.length],contact=day(today,-(i%4+1));
+      const promise=i%4!==0;
+      const due=day(today,[1,0,3,-1][i%4]);
+      const value=plan[4].total;
+      if(promise)db.promises.push({
+        loan:l.id,created:contact,due,from:1+l.payments.length,value,owner,
+        note:"Sample commitment following a call from "+b.area+".",
+      });
+      db.notes.push({loan:l.id,date:contact,owner,
+        text:promise?"Sample call · Promised "+money(value)+" by "+fmt(due)+".":notes[Math.floor(i/4)%notes.length]});
+      db.tasks.push({id:"T"+(1000+db.tasks.length),loan:l.id,owner,
+        title:promise?"Follow up on payment promise":"Call about overdue EMI",
+        date:due<today?today:due,done:false});
+    }
+  });
+  db.localExamplesVersion=1;
+}
 const branchOf = (l) =>
   branches.find((b) => b.branch === l.branch) || branches[0];
 function initOps() {
+  addLocalExamples();
   db.tickets ??= [];
   db.expenses ??= [];
   db.audit ??= [];
