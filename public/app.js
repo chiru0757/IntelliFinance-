@@ -139,7 +139,7 @@ function render() {
     icon("chevron-down", 15) +
     "</button></header>" +
     '<div class="content"><div class="title"><h1>' +
-    (page === "Overview" ? "National overview" : page) +
+    (page === "Overview" ? "Portfolio overview" : page) +
     '</h1><div class="row">' +
     (page === "Overview" || page === "Reports"
       ? btn("Export", "export", "download", "export")
@@ -211,121 +211,19 @@ function series(v, w, h, max, id, c, small = false) {
   );
 }
 function overview() {
-  let a = active(),
-    o = overdue(),
-    flow = flows(12),
-    collections = sum(
-      journal().filter((e) => e.kind.includes("EMI")),
-      (e) => e.cash,
-    );
-  let metrics = [
-    [
-      "Total disbursed",
-      "banknote",
-      sum(funded(), (l) => l.amount),
-      funded().length + " funded loans",
-      flow.a,
-      "Loans",
-    ],
-    [
-      "Active loans",
-      "layers-3",
-      a.length,
-      db.customers.length + " customers",
-      flow.periods.map(
-        (m) =>
-          funded().filter(
-            (l) =>
-              l.start.slice(0, 7) <= m &&
-              (l.status === "Active" ||
-                (l.deal?.closed || l.payments.at(-1) || today).slice(0, 7) > m),
-          ).length,
-      ),
-      "Loans:Active",
-    ],
-    [
-      "EMI collected",
-      "wallet",
-      collections,
-      "Includes partial EMIs",
-      flow.b,
-      "Repayments",
-    ],
-    [
-      "Overdue amount",
-      "clock-3",
-      sum(o, (l) => stats(l).overdue),
-      o.length + " accounts",
-      flow.periods.map((m) =>
-        sum(o, (l) =>
-          sum(
-            stats(l).plan.filter(
-              (x) => !x.paid && x.due < today && x.due.slice(0, 7) === m,
-            ),
-            (x) => x.total,
-          ),
-        ),
-      ),
-      "Collections",
-    ],
-  ];
-  return (
-    quickLinks() +
-    '<section class="metrics">' +
-    metrics
-      .map(([label, ic, n, s, v, p], i) => {
-        let c = [colors[0], colors[2], colors[1], "#ff91ae"][i];
-        let values = v.slice(-9),
-          low = Math.min(...values) * 0.8;
-        return (
-          '<button class="glass metric" style="--accent:' +
-          c +
-          '" data-act="go:' +
-          p +
-          '" title="' +
-          label +
-          " · " +
-          (i === 1 ? n : money(n)) +
-          '"><div class="row"><i class="tile">' +
-          icon(ic, 19) +
-          "</i>" +
-          label +
-          "</div><strong>" +
-          (i === 1 ? n : compact(n)) +
-          "</strong><small>" +
-          s +
-          '</small><svg class="spark" viewBox="0 0 100 45" preserveAspectRatio="none">' +
-          series(
-            values.map((v) => v - low),
-            100,
-            32,
-            Math.max(...values) - low,
-            i,
-            c,
-            true,
-          ) +
-          "</svg></button>"
-        );
-      })
-      .join("") +
-    '</section><div class="panels"><section class="glass trend">' +
-    trend() +
-    "</section>" +
-    donut() +
-    "</div>" +
-    pulse() +
+  return bookView.overview() +
+    '<div class="panels"><section class="glass trend">' + trend() +
+    "</section>" + donut() + "</div>" + quickLinks() +
+    (bookView.locations().length === branches.length ? pulse() : "") +
     '<section class="glass recent"><div class="sectiontitle"><h2>Recent applications</h2>' +
-    btn("View all", "go:Loans", "", "link") +
-    "</div>" +
-    table(loanHead, loanRows(db.loans.slice(0, 5))) +
-    "</section>"
-  );
+    btn("View all", "bookDetail:applications", "", "link") +
+    "</div>" + table(loanHead, loanRows(bookView.loans().slice(0,5))) + "</section>";
 }
 function dot(i) {
   return '<i class="dot" style="--dot:' + colors[i] + '"></i>';
 }
 function trend() {
-  let { a, b, periods } = flows(range),
+  let { a, b, periods } = bookView.flow(range),
     max = Math.max(400000, Math.ceil(Math.max(...a, ...b) / 400000) * 400000);
   return (
     '<div class="sectiontitle"><h2>Loan activity</h2><select aria-label="Chart period" id="range">' +
@@ -386,13 +284,13 @@ function trend() {
   );
 }
 function donut() {
-  let a = active(),
+  let a = bookView.loans().filter(l => l.status === "Active"),
     total = a.length,
     parts = products.map((p) => a.filter((l) => l.product === p).length),
     offset = 0;
   return (
     '<section class="glass portfolio"><div class="sectiontitle"><h2>Loan portfolio</h2>' +
-    btn("", "breakdown", "info", "info") +
+    btn("", "bookDetail:active", "info", "info") +
     '</div><div class="split"><div class="ring"><svg viewBox="0 0 140 140"><circle cx="70" cy="70" r="58" fill="none" stroke="#ffffff10" stroke-width="17"/>' +
     parts
       .map((n, i) => {
@@ -419,7 +317,7 @@ function donut() {
     parts
       .map(
         (n, i) =>
-          '<button data-act="go:Loans:' +
+          '<button data-act="bookProduct:' +
           products[i] +
           '">' +
           dot(i) +
@@ -613,10 +511,11 @@ function listPage() {
     Documents:
       "Open a document to upload a sample, extract text or record a review.",
     Collections:
-      "Select an overdue loan to record a payment, log a follow-up or assign a task.",
+      "Select an overdue loan to record a payment, a promise to pay or a follow-up.",
     Repayments: "Select a loan to view the EMI schedule and record a payment.",
   };
   return (
+    (page === "Collections" ? line(btn("Promise to pay", "ptpDesk:all", "calendar-check")) : "") +
     (help[page] ? '<p class="help">' + help[page] + "</p>" : "") +
     '<section class="glass list"><div class="sectiontitle"><label class="search">' +
     icon("search", 17) +
