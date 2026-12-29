@@ -141,3 +141,33 @@
  .overviewCharts .parts button{padding:6px 0;gap:4px;font-size:11px;flex-wrap:wrap}
  .overviewCharts .parts button:nth-child(2){border-top:0}
 }
+
+/* Keep all neighbourhoods accessible without stretching the chart row. */
+.bookVisuals .branchHeat .cells{max-height:257px;overflow:auto;scrollbar-width:thin;align-content:start;padding:0 5px 4px 2px;grid-template-columns:minmax(70px,1.8fr) repeat(8,minmax(16px,1fr))}
+.bookVisuals .branchHeat .cells>span{position:sticky;top:0;background:#262447;z-index:1;line-height:24px;border-radius:4px}
+.light .bookVisuals .branchHeat .cells>span{background:#ecebff}
+.bookVisuals .cells button:not(.cell){font-size:10px;white-space:normal;line-height:1.14;overflow-wrap:anywhere}
+.network .cities button{white-space:normal;overflow-wrap:anywhere}
+.collectTools{padding:17px 20px;margin-bottom:14px}
+.collectTools .opsLine{margin-bottom:14px}
+.collectTools .opsLine label{font-size:12px;color:var(--muted);font-weight:550;flex:1;min-width:155px}
+.collectTools .opsLine label:nth-child(2){flex:1.5}
+.collectTools select{margin-top:5px;width:100%;font-size:14px}
+.collectTotals{border-top:1px solid var(--edge);padding-top:12px;display:flex;align-items:center;gap:12px 30px;flex-wrap:wrap}
+.collectTotals span{font-size:12px;color:var(--muted)}
+.collectTotals b{display:block;font-size:19px;letter-spacing:-.03em;color:var(--brand)}
+.collectTotals button{margin-left:auto}
+@media(max-width:650px){
+ .collectTools{padding:12px}
+ .collectTools .opsLine label{min-width:calc(50% - 8px)}
+ .collectTools .opsLine label:nth-child(2){min-width:100%;order:-1}
+ .collectTools .opsLine select{font-size:12px;padding:9px 6px}
+ .collectTotals{gap:10px 18px}
+ .collectTotals button{margin-left:0}
+ .collectTotals b{font-size:16px}
+}
+.content:has(.collectTools) .list :is(th,td){padding-inline:9px;font-size:12px}
+.content:has(.collectTools) .list :is(th,td):first-child{padding-left:17px}
+.content:has(.collectTools) .list :is(th,td):last-child{padding-right:17px}
+.content:has(.collectTools) .list td:nth-child(3){white-space:normal;min-width:108px}
+.content:has(.collectTools) .person{font-size:12px}
