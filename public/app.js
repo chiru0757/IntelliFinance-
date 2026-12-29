@@ -71,17 +71,123 @@ const headerAction = {
   Repayments: ["Record payment", "pickpay"],
   Collections: ["New task", "task"],
 };
+// Navigation only: never replay an action or roll back a saved workspace.
+const workspaceTrail = (() => {
+  let pages = [], dialogs = [], current = null, leaving = null, revision;
+  function reset() {
+    pages = [];
+    dialogs = [];
+    current = leaving = null;
+    revision = undefined;
+  }
+  const snapshot = () => ({
+    page, filter, query, limit, range, viewCustomer, fromDate, through,
+    targetRate, trialCost, period, bookQuery, bookLimit,
+    geo: {...focusGeo}, office: {...collectionOffice}, portfolio: bookView.position()
+  });
+  // Search, show more, the chart period and scenario inputs update in place.
+  function sync() {
+    if (current && current.page === page)
+      Object.assign(current, {filter, query, limit, range, targetRate, trialCost});
+  }
+  function scrollState(root) {
+    return [...root.querySelectorAll(".scroll, .cells, .bkTabs, aside")].map(el=>[el.scrollLeft,el.scrollTop]);
+  }
+  function applyScroll(root, positions) {
+    root.querySelectorAll(".scroll, .cells, .bkTabs, aside").forEach((el,i)=>{
+      if(positions[i]) [el.scrollLeft,el.scrollTop] = positions[i];
+    });
+  }
+  function rememberDialog() {
+    // Detached DOM preserves event handlers, form inputs and expanded rows.
+    // Skip credentials, one-time keys and uploads.
+    if (modal.querySelector('input[type=password],input[type=file],input[autocomplete="one-time-code"],code')) return null;
+    return {nodes:[...modal.childNodes], className:modal.className,
+      y:modal.scrollTop, positions:scrollState(modal), focus:document.activeElement};
+  }
+  function restoreDialog(entry) {
+    modal.className = entry.className;
+    modal.replaceChildren(...entry.nodes);
+    if (!modal.open) modal.showModal();
+    (modal.contains(entry.focus) ? entry.focus : modal.querySelector(".navBack"))?.focus({preventScroll:true});
+    modal.scrollTop = entry.y;
+    applyScroll(modal,entry.positions);
+  }
+  function enteringDialog() {
+    if (!modal.open) { dialogs = []; return; }
+    const previous = rememberDialog();
+    if (previous) {
+      dialogs.push(previous);
+      if (dialogs.length > 15) dialogs.shift();
+    }
+  }
+  function leaveDialog() {
+    if (!modal.open) return;
+    const top = rememberDialog();
+    if (db && top) leaving = {top, parents:dialogs};
+    dialogs = [];
+    modal.close();
+  }
+  function enterPage() {
+    if (version !== revision) {
+      // Updated data must always render from the current book.
+      for (const item of pages) item.popup = null;
+      dialogs = [];
+      leaving = null;
+      revision = version;
+    }
+    const next = snapshot();
+    if (current && (leaving || JSON.stringify(current)!==JSON.stringify(next))) {
+      pages.push({state:current, y:window.scrollY, positions:scrollState(shell), popup:leaving});
+      if (pages.length>40) pages.shift();
+    }
+    current = next;
+    leaving = null;
+    return pages.length ? btn("Back","back","arrow-left","navBack") : "";
+  }
+  function back() {
+    if (locked) return;
+    if (modal.open) {
+      const previous = dialogs.pop();
+      if (previous) restoreDialog(previous);
+      else modal.close();
+      return;
+    }
+    const item = pages.pop();
+    if (!item || !db) return;
+    const s = item.state;
+    ({page, filter, query, limit, range, viewCustomer, fromDate, through,
+      targetRate, trialCost, period, bookQuery, bookLimit} = s);
+    focusGeo = {...s.geo};
+    collectionOffice = {...s.office};
+    bookView.restorePosition(s.portfolio);
+    current = leaving = null;
+    render();
+    window.scrollTo(0,item.y);
+    applyScroll(shell,item.positions);
+    if (item.popup) {
+      dialogs = item.popup.parents;
+      restoreDialog(item.popup.top);
+    } else {
+      shell.querySelector(".screenHeading .navBack, .screenHeading h1")?.focus({preventScroll:true});
+    }
+  }
+  return {reset, sync, enterPage, enteringDialog, leaveDialog, back,
+    dismiss:()=>{dialogs=[];modal.close();}};
+})();
+
 function go(p, f = "") {
   if (p === "Collections") { selectCollectionOffice(f); f = ""; }
   page = p;
   filter = f;
   query = "";
   limit = 12;
-  modal.close();
+  workspaceTrail.leaveDialog();
   render();
   window.scrollTo(0, 0);
 }
 function render() {
+  const backButton = workspaceTrail.enterPage();
   let scroll = $("aside")?.scrollTop || 0;
   const alerts = risk(),
     action = headerAction[page];
@@ -139,9 +245,10 @@ function render() {
     "</small></span>" +
     icon("chevron-down", 15) +
     "</button></header>" +
-    '<div class="content"><div class="title"><h1>' +
+    '<div class="content"><div class="title"><div class="screenHeading">' +
+    backButton + '<h1 tabindex="-1">' +
     (page === "Overview" ? "Portfolio overview" : page) +
-    '</h1><div class="row">' +
+    '</h1></div><div class="row">' +
     (page === "Overview" || page === "Reports"
       ? btn("Export", "export", "download", "export")
       : "") +
