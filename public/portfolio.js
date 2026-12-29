@@ -106,9 +106,9 @@ const bookView = (() => {
     const periods=flow(8).periods;
     const matrix=locations().map(b=>({b,values:periods.map(m=>sum(issuedIn(loans([b]),m),amount))}));
     const peak=Math.max(1,...matrix.flatMap(r=>r.values));
-    return inset("Branch activity",text("Select a month to open branch details.")+
+    return inset("Branch activity",text("Select a cell for branch details. Scroll for more branches.")+
       '<div class="cells"><span></span>'+periods.map(m=>'<span>'+periodLabel(m).slice(0,3)+'</span>').join("")+
-      matrix.map(({b,values})=>'<button data-act="bookBranch:'+b.branch+'">'+b.branch+'</button>'+
+      matrix.map(({b,values})=>'<button data-act="bookBranch:'+b.branch+'">'+(b.area||b.city)+'</button>'+
       values.map((v,i)=>{
         const label=b.branch+" · "+periodLabel(periods[i])+" · "+money(v);
         return '<button class="cell" data-act="bookBranch:'+b.branch+':'+periods[i]+'" title="'+label+'" aria-label="'+label+'" style="--power:'+v/peak+'"></button>';
@@ -203,7 +203,7 @@ const bookView = (() => {
       ["Active loans",s.live.length],["Total disbursed",money(s.out)],[periodLabel(m)+" disbursed",money(s.month)],
       ["EMI collected",money(s.collected)],["Overdue EMI",money(s.overdue)],["DPD > 90",s.red.length],
       ["Pending promises",promises(ls).filter(open).length]])+
-      line(btn("View branch dashboard","bookFocus:"+name+":"+m,"filter","primary"),btn("India map","officer:"+name,"map"))+
+      line(btn("View branch dashboard","bookFocus:"+name+":"+m,"filter","primary"),btn("Collections","officeDues:"+name,"wallet"),btn("India map","officer:"+name,"map"))+
       '<h3>Disbursements · '+periodLabel(m)+'</h3>'+
       table(["Date","Customer","Loan","Amount"],s.monthLoans.map(l=>["loan:"+l.id,fmt(l.start),esc(borrower(l).name),l.id,money(l.amount)]))+
       "<h3>Active accounts</h3>"+loanTable(s.live),true);
@@ -219,7 +219,7 @@ const bookView = (() => {
     render();
   }
   function newPTP(id){
-    const eligible=(id?[loan(id)]:page==="Overview"?loans():db.loans).filter(l=>l && isActive(l) &&
+    const eligible=(id?[loan(id)]:page==="Overview"?loans():page==="Collections"?db.loans.filter(collectionMatches):db.loans).filter(l=>l && isActive(l) &&
       late(l)>0 && !["Pending","Approved"].includes(l.deal?.state) && !promises([l]).some(open));
     if(!eligible.length)return show("Promise to pay",text("No eligible loans here. A promise needs an overdue EMI, no unsettled request and no other open promise.")+
       btn("View promises","ptpDesk:"+(page==="Overview"?"scope":"all")));
@@ -240,7 +240,7 @@ const bookView = (() => {
     f.elements.account.onchange=()=>{f.elements.value.value=f.elements.value.max=late(loan(f.elements.account.value));};
   }
   function desk(which,status){
-    const rows=promises(which==="scope"?loans():db.loans).map(p=>({...p,...ptpState(p)}))
+    const rows=promises(which==="scope"?loans():which==="office"?db.loans.filter(collectionMatches):db.loans).map(p=>({...p,...ptpState(p)}))
       .filter(p=>!status||p.status===status).sort((a,b)=>a.due.localeCompare(b.due));
     show("Promise to pay"+(status?" · "+status:""),line(btn("New PTP","ptpNew","plus","primary"),
       btn("All branches","ptpDesk:all","list"))+text("Select a loan to record an EMI. Paid shows qualifying receipts through the promised date.")+
@@ -305,5 +305,56 @@ const bookView = (() => {
   };
   document.addEventListener("pointerover",inspect);
   document.addEventListener("focusin",inspect);
-  return {overview,loans,locations,flow,reset,modes,methodField};
+  function promiseLabel(l){
+    const p=promises([l])[0];
+    return p ? esc(ptpState(p).status+" · "+money(p.value)+" · "+fmt(p.due,false)) : "—";
+  }
+  return {overview,loans,locations,flow,reset,modes,methodField,promiseLabel};
 })();
+
+// Collections has independent filters so opening it from a branch requires no
+// changes to the dashboard selection.
+let collectionOffice = {};
+function selectCollectionOffice(name) {
+  const b=branches.find(b=>b.branch===name);
+  collectionOffice = {city:b?.city || "*", office:b?.branch || "*", age:"*"};
+}
+function collectionMatches(l) {
+  const {city,office,age} = collectionOffice, b=branchOf(l);
+  if(city && city!=="*" && b.city!==city) return false;
+  if(office && office!=="*" && b.branch!==office) return false;
+  if(!age || age==="*") return true;
+  const d=stats(l).days;
+  return age==="91" ? d>90 : d>Number(age)-30 && d<=Number(age);
+}
+function collectionFilters(){
+  const {city,office,age}=collectionOffice;
+  const choices=branches.filter(b=>!city || city==="*" || b.city===city);
+  const rows=overdue().filter(collectionMatches);
+  return '<section class="glass collectTools">'+
+    line(select("City","duesCity",[["*","All cities"],...new Set(branches.map(b=>b.city))],city),
+      select("Branch","duesBranch",[["*","All branches"],...choices.map(b=>[b.branch,
+        b.area ? (city==="*"?b.branch:b.area) : b.city+" · Main"])],office),
+      select("Days past due","duesAge",[["*","All overdue"],["30","1–30 days"],["60","31–60 days"],["90","61–90 days"],["91","Over 90 days"]],age),
+      btn("Reset","resetDues","rotate-ccw"))+
+    '<div class="collectTotals"><span><b>'+rows.length+'</b> overdue account'+(rows.length===1?"":"s")+'</span>'+
+    '<span><b>'+money(sum(rows,l=>stats(l).overdue))+'</b> overdue EMI</span>'+
+    '<span><b>'+rows.filter(l=>stats(l).days>90).length+'</b> over 90 days</span>'+
+    btn("Promise to pay","ptpDesk:office","calendar-check")+'</div></section>';
+}
+Object.assign(handlers,{
+  officeDues:name=>go("Collections",name),
+  resetDues:()=>go("Collections"),
+});
+document.addEventListener("change",e=>{
+  const {name,value}=e.target;
+  if(page!=="Collections")return;
+  if(name==="duesCity"){collectionOffice.city=value;collectionOffice.office="*";}
+  else if(name==="duesBranch"){
+    collectionOffice.office=value;
+    if(value!=="*")collectionOffice.city=branches.find(b=>b.branch===value).city;
+  }else if(name==="duesAge")collectionOffice.age=value;
+  else return;
+  limit=12;
+  render();
+});
