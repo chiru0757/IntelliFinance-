@@ -72,6 +72,7 @@ const headerAction = {
   Collections: ["New task", "task"],
 };
 function go(p, f = "") {
+  if (p === "Collections") { selectCollectionOffice(f); f = ""; }
   page = p;
   filter = f;
   query = "";
@@ -217,7 +218,7 @@ function overview() {
     (bookView.locations().length === branches.length ? pulse() : "") +
     '<section class="glass recent"><div class="sectiontitle"><h2>Recent applications</h2>' +
     btn("View all", "bookDetail:applications", "", "link") +
-    "</div>" + table(loanHead, loanRows(bookView.loans().slice(0,5))) + "</section>";
+    "</div>" + table(loanHead, loanRows(bookView.loans().sort((a,b)=>b.created.localeCompare(a.created)).slice(0,5))) + "</section>";
 }
 function dot(i) {
   return '<i class="dot" style="--dot:' + colors[i] + '"></i>';
@@ -430,8 +431,10 @@ function dataset(p) {
         [
           "Borrower",
           "Loan ID",
+          "Branch",
           "Overdue",
           "Days late",
+          "Promise to pay",
           "Last follow-up",
           "Open tasks",
         ],
@@ -439,8 +442,10 @@ function dataset(p) {
           "loan:" + l.id,
           person(borrower(l)),
           l.id,
+          esc(l.branch),
           money(stats(l).overdue),
           stats(l).days,
+          bookView.promiseLabel(l),
           fmt(db.notes.find((n) => n.loan === l.id)?.date),
           db.tasks.filter((t) => t.loan === l.id && !t.done).length,
         ]),
@@ -499,11 +504,11 @@ function listPage() {
     Documents:
       "Open a document to upload a sample, extract text or record a review.",
     Collections:
-      "Select an overdue loan to record a payment, a promise to pay or a follow-up.",
+      (cloud ? "" : "Fictional accounts · ") + "Select a loan to record an EMI, promise to pay or follow-up.",
     Repayments: "Select a loan to view the EMI schedule and record a payment.",
   };
   return (
-    (page === "Collections" ? line(btn("Promise to pay", "ptpDesk:all", "calendar-check")) : "") +
+    (page === "Collections" ? collectionFilters() : "") +
     (help[page] ? '<p class="help">' + help[page] + "</p>" : "") +
     '<section class="glass list"><div class="sectiontitle"><label class="search">' +
     icon("search", 17) +
@@ -533,6 +538,7 @@ function listPage() {
 }
 function results() {
   let [head, rows] = dataset(page);
+  if (page === "Collections") rows = rows.filter(r => collectionMatches(loan(r[2])));
   rows = rows.filter(
     (r) =>
       (!filter ||
@@ -548,7 +554,7 @@ function results() {
     Math.min(rows.length, limit) +
     " of " +
     rows.length +
-    " records" +
+    (rows.length === 1 ? " record" : " records") +
     (rows.length > limit ? btn("Show more", "more") : "") +
     "</footer>"
   );
