@@ -1,0 +1,48 @@
+/* Use the workspace palette in both themes. */
+[hidden]{display:none!important}
+.axBoard,.axBlock,.axGrid,.axStats{display:grid;min-width:0;gap:var(--gap);grid-template-columns:minmax(0,1fr)}
+.axBoard{margin:var(--gap) 0}
+.axBoard>.opsLine{margin-bottom:0}
+.axGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.axGrid .choice{width:100%;white-space:normal;text-align:left;line-height:1.35}
+.axStats{grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:12px;margin:14px 0}
+.axStat{display:grid;align-content:start;gap:7px;padding:18px;border-radius:18px;background:linear-gradient(135deg,#ac93ff1d,#839dff09);border:1px solid #ada2fc26}
+.axStat strong{font-size:clamp(1.2rem,2vw,1.75rem);letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.axStat small,.axLegend,.axJourney small{color:var(--muted);line-height:1.45}
+.axStar{padding:7px;min-width:30px;flex-shrink:0}
+.axStar span{display:none}
+.axLegend{display:flex;align-items:center;gap:8px;font-size:.89rem;margin:16px 0}
+.axScroll{overflow-x:auto;max-width:100%;min-width:0}
+.axChart{display:flex;height:170px;margin:6px 0 38px;background:repeating-linear-gradient(0deg,#9787ff21 0 1px,transparent 1px 25%)}
+.axChart button{position:relative;display:flex;align-items:end;justify-content:center;border-radius:6px;flex:1;gap:2px;height:100%;background:none;padding:0;border:0;min-width:0;overflow:visible;box-shadow:none}
+.axChart button:hover,.axChart button:focus{background:#a88dff22}
+.axChart i{display:block;width:min(34%,25px);background:linear-gradient(#bdacff,#8561f8);border-radius:5px 5px 0 0;min-height:2px;transform-origin:bottom}
+.axChart i+i{background:linear-gradient(#5eeeda,#28afa8)}
+.axChart small{position:absolute;bottom:-24px;white-space:nowrap;font-size:.7rem;left:0;color:var(--muted)}
+.axChart button:last-child small{right:0;left:auto}
+.axZoom{min-height:310px}
+.axAge{display:inline-block;padding:5px 10px;border-radius:18px;background:#59e5b422;color:#8ff4dc;font-weight:600}
+.axAge.level1{background:#54aaff22;color:#9ecfff}.axAge.level2{background:#f7d54a22;color:#ffdc80}.axAge.level3{background:#fa904422;color:#ffac78}.axAge.level4{background:#fc4a6729;color:#ff93aa}
+.light .axAge{color:#143f52}.light .axAge.level3,.light .axAge.level4{color:#92282c}
+.axPortrait{width:68px;height:68px;object-fit:cover;border-radius:20px}
+.axJourney{margin:22px 12px}
+.axJourney>div{display:grid;gap:6px;grid-template-columns:1fr auto;padding:0 0 23px 22px;border-left:2px solid #8f89bf55;position:relative}
+.axJourney>div:before{content:"";position:absolute;left:-7px;top:4px;border-radius:50%;width:12px;height:12px;background:#8e89a7}
+.axJourney>.axDone:before{background:#40d4c2;box-shadow:0 0 14px #40d4c287}
+.axJourney small{grid-column:1/-1}
+.axJourney span{font-size:.87rem;color:var(--muted)}
+#axStop{position:fixed;z-index:500;bottom:18px;right:18px}
+#axOffice label{display:grid;gap:8px}
+#axOffice select{width:100%}
+@media(max-width:800px){.axGrid{grid-template-columns:minmax(0,1fr)}.axStats{grid-template-columns:repeat(2,minmax(0,1fr))}.axStat{padding:12px;overflow-wrap:anywhere}.axStar{padding:5px}.axLegend{font-size:.76rem}}
+@media(prefers-reduced-motion:no-preference){
+ .axChart i{animation:axRise .48s ease-out}
+ .axStat,.axJourney,.axBoard,.opsWrap{animation:axAppear .28s ease-out}
+ @keyframes axRise{from{transform:scaleY(0)}}
+ @keyframes axAppear{from{opacity:.4;transform:translateY(5px)}}
+ #shell:empty:after{content:"";position:fixed;top:48%;left:48%;width:34px;height:34px;border-radius:50%;border:3px solid #ad91ff44;border-top-color:#ad91ff;animation:axLoad .75s linear infinite}
+ @keyframes axLoad{to{transform:rotate(360deg)}}
+}
+
+.axChart i.axNeg{background:#f27398}
+.axBlock :is(.bkGrid,.bookStats,.bkGeo){margin-bottom:0}
