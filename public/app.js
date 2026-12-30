@@ -20,7 +20,7 @@ const icon = (name, size = 19) =>
   '"></i>';
 const icons = () => lucide.createIcons({ attrs: { "stroke-width": 1.8 } });
 const btn = (label, act, ic = "", cls = "") =>
-  '<button class="' +
+  '<button type="button" class="' +
   cls +
   '" data-act="' +
   act +
@@ -273,6 +273,7 @@ function render() {
     "</div></main>";
   decorate();
   glassDashboard();
+  upgradeUI();
   $("aside").scrollTop = scroll;
   icons();
 }
@@ -322,10 +323,7 @@ function overview() {
   const charts = '<div class="panels overviewCharts">' + donut() +
     '<section class="glass trend">' + trend() + '</section></div>';
   return bookView.overview(charts) + quickLinks() +
-    (bookView.locations().length === branches.length ? pulse() : "") +
-    '<section class="glass recent"><div class="sectiontitle"><h2>Recent applications</h2>' +
-    btn("View all", "bookDetail:applications", "", "link") +
-    "</div>" + table(loanHead, loanRows(bookView.loans().sort((a,b)=>b.created.localeCompare(a.created)).slice(0,5))) + "</section>";
+    (bookView.locations().length === branches.length ? pulse() : "");
 }
 function dot(i) {
   return '<i class="dot" style="--dot:' + colors[i] + '"></i>';
@@ -464,6 +462,7 @@ function table(head, rows) {
   );
 }
 function dataset(p) {
+  if(Object.hasOwn(advancedReports,p))return advancedReports[p]();
   if (customReports.includes(p)) return extraReport(p);
   let ls = db.loans;
   switch (p) {
@@ -489,7 +488,7 @@ function dataset(p) {
           "customer:" + c.id,
           person(c),
           c.id,
-          esc(c.phone),
+          esc(maskPhone(c)),
           esc(c.city),
           ls.filter((l) => l.customer === c.id).length,
           fmt(c.created),
@@ -551,7 +550,7 @@ function dataset(p) {
           l.id,
           esc(l.branch),
           money(stats(l).overdue),
-          stats(l).days,
+          dpdPill(stats(l).days),
           bookView.promiseLabel(l),
           fmt(db.notes.find((n) => n.loan === l.id)?.date),
           db.tasks.filter((t) => t.loan === l.id && !t.done).length,
