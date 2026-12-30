@@ -168,7 +168,7 @@ function receipt(l, v, date, ref, mode) {
     throw Error("Payment reference already used.");
   const interest = Math.min(v, Math.max(0, n.interest - prev));
   l.entries.push({
-    kind: "EMI",
+    kind: "EMI", by:username,
     mode,
     cash: v,
     principal: v - interest,
@@ -263,7 +263,7 @@ function reverse(id) {
       l.partial = e.prev;
       l.status = "Active";
       l.entries.push({
-        kind: "EMI reversal",
+        kind: "EMI reversal", by:e.by,
         mode: e.mode || "Unrecorded",
         date: today,
         cash: -e.cash,
@@ -1182,8 +1182,10 @@ const menuItems = () =>
         "Reports",
         "Import",
         ...(admin() ? ["Audit"] : []),
+        "Insights", "Collection desk", "Early warnings",
       ];
 const reportNames = () => [
+  ...Object.keys(advancedReports),
   ...original.slice(1, -1),
   ...customReports.filter((x) => x !== "Audit" || admin()),
 ];
