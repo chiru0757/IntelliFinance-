@@ -34,7 +34,7 @@ function accountForm(action) {
     "<p>Use fictional loan records only. Cloud accounts are separate from the public demo.</p>" +
       (action === "invite"
         ? select("Access", "customer", [
-            ["staff", "Employee"],
+            ["","Select customer"],
             ...db.customers.map((c) => [
               c.id,
               "Customer · " + c.id + " · " + c.name,
@@ -99,13 +99,14 @@ function accountForm(action) {
 async function connectCloud() {
   try {
     let state = await apiCall("read");
+    setGrant(state.grant);
     two = state.otp;
     username = state.user;
     role = state.customer
       ? "Customer"
       : state.isAdmin
         ? "Administrator"
-        : "Employee";
+        : state.grant?.role || "Employee";
     version = state.version;
     db = state.db || seed();
     initOps();
@@ -165,7 +166,7 @@ function preferences() {
     "Workspace settings",
     mini([
       ["Account", username],
-      ["Role", role],
+      ["Role", admin()?"Super Admin":role],
       ["Storage", cloud ? "Cloud sandbox" : "This browser"],
       ["Two-step login", cloud ? (two ? "Enabled" : "Optional") : "Cloud only"],
     ]) +
@@ -177,13 +178,13 @@ function preferences() {
               ...(!two ? [btn("Enable 2FA", "setupOTP")] : []),
               ...(admin()
                 ? [
-                    btn("Add linked account", "accountForm:invite"),
+                    btn("Team access","team","users"),btn("Link customer","accountForm:invite"),
                     btn("Undo last save", "restore"),
                   ]
                 : []),
             ]
           : admin()
-            ? [btn("Reset sample data", "reset")]
+            ? [btn("Reset sample data", "reset"),...(storeDb?[btn("Undo last save","undoLocal")]:[])]
             : []),
       ) +
       field(
@@ -234,14 +235,14 @@ function decorate() {
     let node = Array.from(n.childNodes).find((a) => a.nodeType === 3);
     if (node) {
       let span = document.createElement("span");
-      span.textContent = tr?.[i] || node.textContent;
+      span.textContent = i<18 && role!=="Customer" && !["Insights","Early warnings","Collection desk"].includes(menuItems()[i]) ? tr?.[i] || node.textContent : node.textContent;
       node.replaceWith(span);
     }
   });
   if (prefs.alias && $(".profile span:nth-child(2)"))
     $(".profile span:nth-child(2)").firstChild.textContent = prefs.alias;
   if (page === "Overview") {
-    if (prefs.layout === "Metrics and charts") $(".recent").hidden = true;
+    if (prefs.layout === "Metrics and charts") document.querySelector('[data-part="recent"]').hidden = true;
     if (prefs.layout === "Metrics and loans") $(".panels").hidden = true;
   }
   if (page === "Geography") {
@@ -654,6 +655,7 @@ function draft(channel) {
 }
 function portal() {
   let c = customer(viewCustomer) || db.customers[0];
+  if(!c)return card("Customer portal","<p>No customer records assigned.</p>");
   viewCustomer = c.id;
   let ls = db.loans.filter((l) => l.customer === c.id);
   return wrap(
@@ -1235,7 +1237,7 @@ setInterval(async () => {
   if (
     document.hidden ||
     modal.open ||
-    !["Overview", "Planner", "Geography", "Performance"].includes(page)
+    document.activeElement?.matches("input,select,textarea") || page==="Import"
   )
     return;
   let who = cloud,
@@ -1258,7 +1260,7 @@ setInterval(async () => {
       toast("Workspace refreshed");
     }
   } catch (e) {
-    if (cloud === who) toast(e.message);
+    if(cloud===who){if(e.message.includes("Session changed")){cloud="";sessionStorage.removeItem("studioUser");login()}toast(e.message)}
   }
 }, 30000);
 applyStyle();
