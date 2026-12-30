@@ -155,9 +155,12 @@ const bookView = (() => {
   }
   function overview(charts=""){
     const ls=loans(),s=summaryFor(ls);
-    return filters()+charts+cards(s)+split(s)+
-      '<div class="bkGrid">'+riskBox(s)+ptpBlock(ls)+mix(s)+'</div>'+
-      '<div class="bkGrid bookVisuals">'+funnel(ls)+heatmap()+'</div>';
+    return filters()+charts+dashboardBlocks({
+      movement:snapshotPanel(ls),totals:cards(s),offices:split(s),
+      mix:'<div class="bkGrid">'+riskBox(s)+ptpBlock(ls)+mix(s)+'</div>',
+      pipeline:'<div class="bkGrid bookVisuals">'+funnel(ls)+heatmap()+'</div>',
+      recent:recentPeople(ls)
+    });
   }
   function loanTable(ls){
     return table(["Customer","Loan","Branch","Disbursed","Balance","Overdue","DPD","Status"],
@@ -309,13 +312,14 @@ const bookView = (() => {
     const p=promises([l])[0];
     return p ? esc(ptpState(p).status+" · "+money(p.value)+" · "+fmt(p.due,false)) : "—";
   }
-  const position = () => ({scope:{...scope}, group, period});
+  const position = () => ({scope:{...scope}, group, period,windowKey});
   function restorePosition(state) {
+    windowKey=state.windowKey||"MTD";
     scope = {...state.scope};
     group = state.group;
     period = state.period;
   }
-  return {overview,loans,locations,flow,reset,modes,methodField,promiseLabel,position,restorePosition};
+  return {overview,loans,locations,flow,reset,modes,methodField,promiseLabel,position,restorePosition,ptpState};
 })();
 
 // Collections has independent filters so opening it from a branch requires no
