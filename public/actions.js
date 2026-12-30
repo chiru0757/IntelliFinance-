@@ -26,6 +26,7 @@ function show(title, body, wide = false) {
     '</div><div class="body">' +
     body +
     '<p class="error" id="error" role="alert"></p></div>';
+  applyPermissions(modal);
   if (!modal.open) modal.showModal();
   modal.scrollTop = 0;
   icons();
@@ -141,6 +142,7 @@ function persist() {
         tx.abort();
         return;
       }
+      if(r.result)storage.put(r.result,"backup");
       storage.put({ db, version: version + 1 }, "state");
     };
     tx.oncomplete = resolve;
@@ -164,7 +166,10 @@ async function save(message, next) {
       message,
       page,
     ]);
-    if (cloud) await apiCall("save", { db, version });
+    if (cloud) {
+      const result=await apiCall("save", { db, version });
+      if(result.db){db=result.db;initOps()}
+    }
     else if (storeDb) await persist();
     version++;
     modal.close();
@@ -191,6 +196,10 @@ const accounts = {
     icon: "shield-check",
     summary: "Review loans, approve applications and manage demo data.",
   },
+  checker: {
+    name: staff[2], role:"Branch Manager", label:"Checker", icon:"clipboard-check",
+    summary:"Check applications prepared by another demo user."
+  },
   employee: {
     name: staff[1],
     role: "Employee",
@@ -200,6 +209,7 @@ const accounts = {
   },
 };
 function login() {
+  setGrant(null);
   workspaceTrail.reset();
   modal.close();
   modal.replaceChildren();
@@ -329,34 +339,7 @@ function oldSettings() {
 }
 function customerForm(id = "", start = false, edit = false) {
   let c = customer(id) || {};
-  if (c.id && !edit) {
-    show(
-      c.name,
-      mini([
-        ["Customer ID", id],
-        ["City", c.city],
-        ["Branch", c.branch],
-        ["Phone", c.phone],
-        ["Email", c.email],
-      ]) +
-        '<div class="actions">' +
-        btn("Edit profile", "edit:" + id, "pencil") +
-        btn("New loan", "newloan:" + id, "plus", "primary") +
-        "</div><h3>Loan history</h3>" +
-        choices(
-          db.loans
-            .filter((l) => l.customer === id)
-            .map((l) =>
-              choice(
-                l.product + " · " + l.id,
-                money(l.amount) + " · " + l.status,
-                "loan:" + l.id,
-              ),
-            ),
-        ),
-    );
-    return;
-  }
+  if (c.id && !edit) return customer360(c);
   form(
     id ? "Edit customer" : "New customer",
     "<p>Use sample details only.</p>" +
@@ -400,7 +383,7 @@ function customerForm(id = "", start = false, edit = false) {
           }
         Object.assign(c, d);
       } else {
-        c = { ...d, id: "C" + (1201 + db.customers.length), created: today };
+        c = { ...d, id: uid("C",1201+db.customers.length), created: today };
         db.customers.unshift(c);
       }
       await save(c.id + " · Customer saved", () =>
@@ -452,7 +435,7 @@ function newLoan(id) {
     async (d) => {
       let l = {
         ...d,
-        id: "LN-" + (2401 + db.loans.length),
+        id: uid("LN-",2401+db.loans.length), maker:username,
         rate: +d.rate,
         amount: +d.amount,
         term: +d.term,
@@ -503,8 +486,8 @@ function loanView(id) {
     if (!valid) msg = "Review both documents before approval or disbursement.";
     if (l.review?.result !== "Ready for decision")
       msg += " Complete the eligibility review after the document checks.";
-    if (!admin()) msg += " An administrator must record the lending decision.";
-    if (admin())
+    if (!canCheck()) msg += " A checker must record the lending decision.";
+    if (canCheck())
       actions +=
         (valid && l.review?.result === "Ready for decision"
           ? l.status === "In review"
@@ -538,7 +521,9 @@ function loanView(id) {
       ' loan</span><div class="spacer"></div>' +
       btn("Profile", "customer:" + c.id, "user", "link") +
       "</div>" +
+      line(btn("Journey","journey:"+id,"route"),admin()?btn("Assign officer","assignOfficer:"+id):"",l.status==="Active"?btn("Field visit","visit:"+id):"")+
       mini([
+        ["Officer",officerFor(l)],
         ["Principal", money(l.amount)],
         ["Annual rate", l.rate + "%"],
         ["Tenure", l.term + " months"],
@@ -649,7 +634,9 @@ function eligibility(id) {
 }
 function stage(id, status) {
   let l = loan(id);
-  if (status !== "In review" && !admin()) return;
+  if (status !== "In review" && !canCheck()) return;
+  if (["Approved","Active"].includes(status)&&[l.maker,l.submittedBy,l.review?.owner].includes(username))
+    return fault("A different checker must approve and disburse. Sign in with a separate checker account.");
   if (
     ["Approved", "Active"].includes(status) &&
     (!checklist.every((k) => doc(l, k)?.status === "Verified") ||
@@ -673,6 +660,8 @@ function stage(id, status) {
       "</p><p>Confirm this demo status change. No funds will move.</p>",
     label,
     async () => {
+      const stamp={"In review":"submitted",Approved:"approved",Active:"disbursed",Declined:"rejected"}[status];
+      l[stamp]=today;l[stamp+"By"]=username;
       l.status = status;
       if (status === "Active") l.start = today;
       await save(id + " · " + status, () => loanView(id));
@@ -697,7 +686,7 @@ function task(id, link) {
     id ? "Task details" : "New task",
     field("Task title", "title", t.title) +
       select("Loan", "loan", options(db.loans), link || t.loan) +
-      select("Assigned to", "owner", staff, t.owner || username) +
+      select("Assigned to", "owner", distinctVals([...staff, username, t.owner].filter(Boolean)), t.owner || username) +
       field("Due date", "date", t.date || today, "date") +
       select(
         "Status",
@@ -711,7 +700,7 @@ function task(id, link) {
       if (!d.title) throw Error("Enter a title.");
       d.done = d.done === "Completed";
       if (id) Object.assign(t, d);
-      else db.tasks.unshift({ ...d, id: "T" + (1000 + db.tasks.length) });
+      else db.tasks.unshift({ ...d, id: uid("T",1000+db.tasks.length) });
       await save("Task saved", link ? () => loanView(link) : null);
     },
   );
@@ -768,6 +757,7 @@ function fileForm(id, i) {
       ' Extract text from image</button><label>Document text<textarea maxlength="5000" name="text">' +
       esc(d.text) +
       '</textarea></label><p id="match"></p>' +
+      field("Expiry date if applicable","expiry",d.expiry||"","date","")+
       select(
         "Staff review",
         "status",
@@ -784,7 +774,7 @@ function fileForm(id, i) {
       if (!d.name) db.files.unshift(d);
       Object.assign(d, v, {
         kind,
-        name: filename,
+        name: filename, reviewedBy:username,
         loan: id,
         data,
         created: today,
@@ -1090,6 +1080,7 @@ document.addEventListener("click", async (e) => {
   let b = e.target.closest("[data-act]");
   if (!b || locked || (!db && !b.closest("dialog"))) return;
   let [act, ...args] = b.dataset.act.split(":");
+  if(!permittedUI(b.dataset.act))return fault("This action is outside your role.");
   if (act !== "menu") shell.classList.remove("open");
   try {
     await handlers[act](...args);
@@ -1130,6 +1121,7 @@ document.addEventListener("change", (e) => {
     range = +e.target.value;
     workspaceTrail.sync();
     $(".trend").innerHTML = trend();
+    upgradeUIChart();
   }
 });
 
