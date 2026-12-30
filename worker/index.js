@@ -1,3 +1,154 @@
+// Existing customer IDs always start with C. An @ grant is a staff account
+// linked by the workspace owner, stored independently of editable book data.
+const teamRoles = ["Zonal Manager","Regional Manager","Branch Manager","Credit Officer","Collection Officer","Sales Officer"];
+function grantFor(v) {
+  if(!v||!teamRoles.includes(v.role)||!Array.isArray(v.offices)||!v.offices.length||
+    v.offices.length>100||v.offices.some(b=>typeof b!=="string"||!b||b.length>90||/[<>"&:]/.test(b))) return null;
+  if(!teamRoles.slice(0,2).includes(v.role)&&v.offices.length!==1)return null;
+  return {role:v.role, offices:[...new Set(v.offices)]};
+}
+function sliceBook(full,g,user){
+  const collector=g.role==="Collection Officer";
+  const loans=full.loans.filter(l=>g.offices.includes(l.branch) &&
+    (!collector || (l.start && (!l.officer || l.officer===user))));
+  const ids=new Set(loans.map(l=>l.id)),linked=new Set(loans.map(l=>l.customer));
+  const customers=full.customers.filter(c=>linked.has(c.id)||(!collector&&g.offices.includes(c.branch)));
+  const data={loans,customers,targets:{},goal:full.goal,imports:[],expenses:[],tickets:[],audit:[]};
+  for(const key of ["files","tasks","notes","promises"])
+    data[key]=(full[key]||[]).filter(r=>ids.has(r.loan));
+  data.issueGoals={};data.dailyGoals={};
+  for(const b of g.offices){
+    if(full.targets?.[b])data.targets[b]=full.targets[b];
+    if(full.issueGoals?.[b])data.issueGoals[b]=full.issueGoals[b];
+  }
+  for(const name of new Set([user,...loans.map(l=>l.officer).filter(Boolean)]))
+    if(full.dailyGoals?.[name])data.dailyGoals[name]=full.dailyGoals[name];
+  if(g.role!=="Credit Officer"&&g.role!=="Sales Officer")
+    data.files=data.files.map(({data,text,...f})=>f);
+  if(g.role!=="Sales Officer"&&g.role!=="Credit Officer")
+    data.customers=customers.map(({phone,email,photo,...c})=>({...c,phone:"••••"+String(phone||"").slice(-4),email:"Masked"}));
+  return data;
+}
+const equal=(x,y)=>JSON.stringify(x)===JSON.stringify(y);
+// Check a collection receipt against the next unpaid instalment before merging.
+function receiptMatches(old,l,e){
+  if(["Pending","Approved"].includes(old.deal?.state)||old.payments.length>=old.term)return false;
+  const r=old.rate/1200,n=old.term;
+  const emi=Math.round(r?old.amount*r/(1-(1+r)**-n):old.amount/n);
+  let balance=old.amount;
+  for(let i=0;i<old.payments.length;i++)balance-=Math.min(balance,emi-Math.round(balance*r));
+  const prev=old.partial||0,interest=Math.round(balance*r);
+  const due=interest+(old.payments.length===n-1?balance:Math.min(balance,emi-interest));
+  const cut=prev+e.cash,paid=cut===due,now=new Date(Date.now()+19800000).toISOString().slice(0,10);
+  return ["Cash","Digital","RTGS","Cheque"].includes(e.mode)&&e.date>=old.entries.at(-1).date&&e.date<=now&&
+    e.prev===prev&&cut<=due&&e.full===paid&&e.interest===Math.min(e.cash,Math.max(0,interest-prev))&&
+    e.principal===e.cash-e.interest&&l.partial===(paid?0:cut)&&
+    equal(l.payments,paid?[...old.payments,e.date]:old.payments)&&l.status===(l.payments.length===n?"Closed":"Active");
+}
+function mergeGrant(full,edited,g,user){
+  const orig=sliceBook(full,g,user);
+  const sales=g.role==="Sales Officer", credit=g.role==="Credit Officer", collect=g.role==="Collection Officer";
+  const manager=g.role==="Branch Manager";
+  if(!sales&&!credit&&!collect&&!manager)return null;
+  const out=structuredClone(full);
+  const except=(o,keys)=>Object.fromEntries(Object.entries(o).filter(([k])=>!keys.includes(k)));
+  const ids=new Set(orig.loans.map(l=>l.id));
+  if(!equal(orig.customers,edited.customers)){
+    if(!sales)return null;
+    for(const c of edited.customers){
+      const old=orig.customers.find(x=>x.id===c.id);
+      if(old&&equal(c,old))continue;
+      if(!g.offices.includes(c.branch)||old&&!g.offices.includes(old.branch))return null;
+      if(!old&&out.customers.some(x=>x.id===c.id))return null;
+      if(out.customers.some(x=>x.id!==c.id&&(x.phone===c.phone||x.email.toLowerCase()===c.email.toLowerCase())))return null;
+      if(old)Object.assign(out.customers.find(x=>x.id===c.id),c);else out.customers.unshift(c);
+    }
+  }
+  for(const l of edited.loans){
+    const old=orig.loans.find(x=>x.id===l.id);
+    if(old&&equal(old,l))continue;
+    if(!g.offices.includes(l.branch))return null;
+    if(!old){
+      if(!sales || l.officer || out.loans.some(x=>x.id===l.id)||l.status!=="Draft"||l.start||l.deal||l.entries||
+        !out.customers.some(c=>c.id===l.customer&&g.offices.includes(c.branch)))return null;
+      out.loans.unshift({...l,maker:user});ids.add(l.id);continue;
+    }
+    if(manager){
+      const to=old.status==="In review"?["Approved","Declined"]:old.status==="Approved"?["Active","Declined"]:[];
+      if(!to.includes(l.status)||!equal(except(old,["status","start","entries","approved","approvedBy","disbursed","disbursedBy","rejected","rejectedBy"]),except(l,["status","start","entries","approved","approvedBy","disbursed","disbursedBy","rejected","rejectedBy"])))return null;
+      const stamp=new Date(Date.now()+19800000).toISOString().slice(0,10);
+      const record=out.loans.find(x=>x.id===l.id);
+      record.status=l.status;
+      if(l.status==="Active"){
+        record.start=stamp;record.disbursed=stamp;record.disbursedBy=user;
+        record.entries=[{kind:"Disbursement",date:stamp,cash:-record.amount,principal:-record.amount,interest:0}];
+      }else{
+        const key=l.status==="Approved"?"approved":"rejected";
+        record[key]=stamp;record[key+"By"]=user;
+      }
+      continue;
+    }
+    const permitted=sales?["status","submitted","submittedBy","review"]:credit?["review"]:
+      ["payments","partial","entries","status"];
+    if(!equal(except(old,permitted),except(l,permitted)))return null;
+    if(sales && (l.review && !equal(l.review,old.review) ||
+      (l.status!==old.status && !(old.status==="Draft" && l.status==="In review"))))return null;
+    if(sales && old.status===l.status && (!equal(old.submitted,l.submitted)||!equal(old.submittedBy,l.submittedBy)))return null;
+    if(credit&&l.review)l.review.owner=user;
+    if(collect){
+      const added=l.entries?.slice(old.entries.length);
+      if(old.status!=="Active"||!["Active","Closed"].includes(l.status)||
+         !equal(l.entries.slice(0,old.entries.length),old.entries)||added.length!==1||
+         added[0].kind!=="EMI"||!Number.isInteger(added[0].cash)||added[0].cash<=0)return null;
+      if(!receiptMatches(old,l,added[0]))return null;
+      added[0].by=user;
+    }
+    const pos=out.loans.findIndex(x=>x.id===l.id);
+    out.loans[pos]=l;
+  }
+  if(!equal(orig.files,edited.files)){
+    if(!credit)return null;
+    for(const f of edited.files){
+      if(!ids.has(f.loan))return null;
+      const i=out.files.findIndex(x=>x.loan===f.loan&&x.kind===f.kind);
+      if(i<0||!equal(f,out.files[i])){
+        const linked=out.loans.find(l=>l.id===f.loan);
+        if(["Approved","In review"].includes(linked.status)&&equal(linked.review,orig.loans.find(l=>l.id===f.loan)?.review))delete linked.review;
+        f.reviewedBy=user;
+        if(i<0)out.files.push(f);else out.files[i]=f;
+      }
+    }
+  }
+  for(const k of ["tasks","notes","promises"]){
+    const rows=edited[k]||[];
+    if(equal(orig[k],rows))continue;
+    if(!collect || rows.some(r=>!ids.has(r.loan)))return null;
+    if(k!=="tasks"){
+      if(rows.length<orig[k].length||!equal(rows.slice(rows.length-orig[k].length),orig[k]))return null;
+      for(const r of rows.slice(0,rows.length-orig[k].length))r.owner=user;
+    }
+    out[k]=[...rows,...(out[k]||[]).filter(r=>!ids.has(r.loan))];
+  }
+  return out;
+}
+function checkedDecisions(old,next,user){
+  for(const l of next.loans){
+    const before=old?.loans.find(x=>x.id===l.id);
+    if(!before){if(old&&l.status!=="Draft")return false;continue;}
+    if(before.maker && l.maker!==before.maker)return false;
+    if(before.submittedBy && l.submittedBy!==before.submittedBy)return false;
+    if(l.status===before.status)continue;
+    if(l.status==="Approved" || l.status==="Active" && !before.start){
+      if([before.maker,before.submittedBy,before.review?.owner].includes(user))return false;
+      if(before.status!==(l.status==="Approved"?"In review":"Approved")||
+         before.review?.result!=="Ready for decision" ||
+         !["Identity proof","Income proof"].every(k=>old.files.some(f=>f.kind===k&&f.loan===l.id&&f.status==="Verified")))return false;
+    }
+  }
+  return true;
+}
+
+
 const enc = new TextEncoder();
 const hex = (b) =>
   Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join(
@@ -93,6 +244,12 @@ async function api(req, env, url) {
   let user = session?.name,
     owner = session?.owner;
   let isAdmin = user && user === owner;
+  let grant=null;
+  if(session?.customer?.startsWith("@")){
+    grant=grantFor(JSON.parse(session.customer.slice(1)));
+    if(!grant)return fail("Invalid access assignment",403);
+    session.customer=null;
+  }
   if (action === "logout") {
     await stmt("DELETE FROM sessions WHERE token=?", token).run();
     return response({}, 200, "");
@@ -127,6 +284,11 @@ async function api(req, env, url) {
         );
         if (!book?.customers.some((c) => c.id === customer))
           return fail("Choose a customer.");
+      }
+      if(action==="invite" && v.scope){
+        const assigned=grantFor(v.scope);
+        if(!assigned||customer)return fail("Check role and office assignment.");
+        customer="@"+JSON.stringify(assigned);
       }
       let batch = [
         stmt(
@@ -192,6 +354,19 @@ async function api(req, env, url) {
   }
   if (!session || v.user !== user)
     return fail("Session changed. Sign in again.", 401);
+  if(action==="team" && isAdmin){
+    const rows=await stmt("SELECT name,customer FROM accounts WHERE owner=? AND name<>?",owner,owner).all();
+    return response({members:rows.results.map(a=>({name:a.name,scope:a.customer?.startsWith("@")?JSON.parse(a.customer.slice(1)):null,kind:a.customer?"Customer":"Employee"}))});
+  }
+  if(action==="assign" && isAdmin){
+    const assigned=grantFor(v.scope);
+    if(!assigned)return fail("Choose one staff role and its locations.");
+    const account=await stmt("SELECT customer FROM accounts WHERE name=? AND owner=? AND name<>?",v.name,owner,owner).first();
+    if(!account||account.customer&&!account.customer.startsWith("@"))return fail("Choose a linked staff member.");
+    await db.batch([stmt("UPDATE accounts SET customer=? WHERE name=? AND owner=?","@"+JSON.stringify(assigned),v.name,owner),
+      stmt("DELETE FROM sessions WHERE name=?",v.name)]);
+    return response({});
+  }
   if (action === "revision")
     return response(
       await stmt("SELECT version FROM books WHERE owner=?", owner).first(),
@@ -202,6 +377,7 @@ async function api(req, env, url) {
       owner,
     ).first();
     let data = JSON.parse(b.data);
+    if (grant) data=sliceBook(data,grant,user);
     if (session.customer) {
       const id = session.customer,
         customers = data.customers.filter((c) => c.id === id);
@@ -211,9 +387,9 @@ async function api(req, env, url) {
         customers,
         loans: data.loans
           .filter((l) => l.customer === id)
-          .map(({ review, ...l }) => ({
+          .map(({ review, maker,submittedBy,approvedBy,rejectedBy,disbursedBy,officer,...l }) => ({
             ...l,
-            entries: l.entries?.map(({ reason, ref, ...e }) => e),
+            entries: l.entries?.map(({ reason, ref, by, ...e }) => e),
           })),
         tickets: data.tickets.filter((t) => t.customer === id),
         notes: [],
@@ -223,6 +399,7 @@ async function api(req, env, url) {
     }
     return response({
       user,
+      grant,
       isAdmin,
       customer: session.customer,
       version: b.version,
@@ -356,14 +533,26 @@ async function api(req, env, url) {
       return fail(
         "Check special characters, attachment type and loan details.",
       );
-    if (!isAdmin) {
-      let old = JSON.parse(
-        (await stmt("SELECT data FROM books WHERE owner=?", owner).first())
-          .data,
-      );
-      if (!old || !staffAllowed(old, v.db))
-        return fail("Administrator approval required.", 403);
+    const old=JSON.parse((await stmt("SELECT data FROM books WHERE owner=?",owner).first()).data);
+    let changed=v.db;
+    if(grant){
+      changed=mergeGrant(old,v.db,grant,user);
+      if(!changed)return fail("Outside the assigned role or branch.",403);
+    }else if(!isAdmin && (!old||!staffAllowed(old,v.db)))return fail("Administrator approval required.",403);
+    if(!checkedDecisions(old,changed,user))return fail("A different checker and completed reviews are required.",403);
+    if(old){
+      for(const l of changed.loans){
+        const before=old.loans.find(x=>x.id===l.id);
+        if(!before)l.maker=user;
+        else if(before.status==="Draft"&&l.status==="In review")l.submittedBy=user;
+      }
+      const event=v.db.audit?.[0]||[];
+      changed.audit=[[new Date(now).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}),user,
+        isAdmin?"Administrator":grant?.role||"Employee",String(event[3]||"Updated book").slice(0,240),
+        String(event[4]||"Workspace").slice(0,64)],...(old.audit||[])];
     }
+    data=JSON.stringify(changed);
+    if(!safeBook(changed)||enc.encode(data).length>900000)return fail("Workspace full or invalid.");
     let r = await stmt(
       "UPDATE books SET previous=data,data=?,version=version+1 WHERE owner=? AND version=?",
       data,
@@ -371,7 +560,7 @@ async function api(req, env, url) {
       v.version,
     ).run();
     return r.meta.changes
-      ? response({})
+      ? response({db:grant?sliceBook(changed,grant,user):changed})
       : fail(
           "Newer records were found. Reloaded the latest version. Retry the change.",
           409,
@@ -392,6 +581,8 @@ function safeBook(data) {
   }
   return (
     clean(data) &&
+    new Set(data.loans.map(x=>x.id)).size===data.loans.length &&
+    new Set(data.customers.map(x=>x.id)).size===data.customers.length &&
     data.loans.every(
       (l) =>
         /^LN-\d+$/.test(l.id) &&
@@ -410,7 +601,7 @@ function safeBook(data) {
 function staffAllowed(old, next) {
   const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   if (
-    !["targets", "goal", "imports", "expenses"].every((k) =>
+    !["targets", "goal", "imports", "expenses","issueGoals","dailyGoals"].every((k) =>
       eq(old[k], next[k]),
     )
   )
@@ -432,6 +623,7 @@ function staffAllowed(old, next) {
         "rate",
         "start",
         "customer",
+        "officer",
         "product",
       ].every((k) => eq(o[k], l[k]))
     )
