@@ -3,6 +3,7 @@ import { gzipSync } from "node:zlib";
 import path from "node:path";
 let images = {};
 const types = {
+  ".webmanifest": "application/manifest+json", ".png": "image/png",
   ".svg": "image/svg+xml",
   ".js": "application/javascript",
   ".css": "text/css",
