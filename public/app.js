@@ -228,7 +228,7 @@ function render() {
     btn("Ask", "ask", "sparkles", "ask") +
     '<button class="search" data-act="search">' +
     icon("search", 18) +
-    '<span>Search customers, loans...</span><kbd>Ctrl K</kbd></button><div class="spacer"></div><div class="date">' +
+    '<span>Search or run a command</span><kbd>Ctrl K</kbd></button><div class="spacer"></div><div class="date">' +
     icon("calendar-days", 17) +
     fmt(today) +
     "</div>" +
@@ -274,6 +274,7 @@ function render() {
   decorate();
   glassDashboard();
   upgradeUI();
+  if(typeof Next!=="undefined")Next.enhance();
   $("aside").scrollTop = scroll;
   icons();
 }
@@ -322,7 +323,7 @@ function series(v, w, h, max, id, c, small = false) {
 function overview() {
   const charts = '<div class="panels overviewCharts">' + donut() +
     '<section class="glass trend">' + trend() + '</section></div>';
-  return bookView.overview(charts) + quickLinks() +
+  return bookView.overview((typeof Next==="undefined"?"":Next.hero())+charts) + quickLinks() +
     (bookView.locations().length === branches.length ? pulse() : "");
 }
 function dot(i) {

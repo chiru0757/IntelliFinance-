@@ -209,6 +209,7 @@ const accounts = {
   },
 };
 function login() {
+  if(typeof Next!=="undefined")Next.clear();
   setGrant(null);
   workspaceTrail.reset();
   modal.close();
@@ -258,14 +259,10 @@ function login() {
       </section>
     </div>`;
   icons();
-  if (location.hostname.endsWith(".github.io")) {
-    const cloudButton = $("#cloudLogin");
-    cloudButton.textContent = "Open cloud workspace ↗";
-    cloudButton.onclick = () => location.assign("https://intellifinance-kc.glassygoose4096.chatgpt.site/");
-    $(".login-form .privacy span").textContent = "Demo data stays in this browser. Sign in or register on the cloud site. Use fictional data only.";
-  } else {
-    $("#cloudLogin").onclick = () => accountForm("login");
-  }
+  if(location.hostname.endsWith(".github.io")){
+    $("#cloudLogin").textContent="Open personal workspace ↗";
+    $("#cloudLogin").onclick=()=>location.assign("https://intellifinance-kc.glassygoose4096.chatgpt.site/");
+  }else $("#cloudLogin").onclick = () => accountForm("login");
   const f = $("#signin");
   f.onchange = () => {
     $(".enter").textContent = "Sign in as " + accounts[f.persona.value].label;
@@ -657,9 +654,11 @@ function stage(id, status) {
       id +
       " · " +
       money(l.amount) +
-      "</p><p>Confirm this demo status change. No funds will move.</p>",
+      "</p><p>Confirm this demo status change. No funds will move.</p>" +
+      (status==="Declined"?select("Reason","reason",["Incomplete documents","Unable to verify details","Duplicate application","Withdrawn","Other"]):""),
     label,
-    async () => {
+    async (v) => {
+      if(status==="Declined")l.declineReason=v.reason;
       const stamp={"In review":"submitted",Approved:"approved",Active:"disbursed",Declined:"rejected"}[status];
       l[stamp]=today;l[stamp+"By"]=username;
       l.status = status;
@@ -883,7 +882,7 @@ function fileForm(id, i) {
 function search() {
   show(
     "Search workspace",
-    '<input id="find" placeholder="Search by name, phone, customer ID or loan ID"><div id="matches"></div>',
+    '<input id="find" placeholder="Find a page, branch, customer or loan"><div id="matches"></div>',
   );
   let f = $("#find");
   f.oninput = () => {
@@ -895,7 +894,10 @@ function search() {
         (l.id + " " + borrower(l).name).toLowerCase().includes(q),
       );
     $("#matches").innerHTML = choices([
+      ...[["New loan","newloan"],["Add customer","customer"],["Register customer","customer"],["EMI calculator","calculator"],["Record payment","pickpay"],["Presentation","showDeck"],["Settings","settings"],["Notifications","notifications"],["Ask IntelliFinance","ask"],["Upload document","pickdoc"]].filter(([p,k])=>q&&p.toLowerCase().includes(q)&&permittedUI(k)).map(([p,k])=>choice(p,"Run command",k)),
+      ...menuItems().filter(p=>p.toLowerCase().includes(q)).slice(0,5).map(p=>choice(p,"Open workspace","go:"+p)),
       ...a.slice(0, 5).map((c) => choice(c.name, c.id, "customer:" + c.id)),
+      ...branches.filter(x=>q&&x.branch.toLowerCase().includes(q)).slice(0,4).map(x=>choice(x.branch,"Branch","bookBranch:"+x.branch)),
       ...b
         .slice(0, 6)
         .map((l) =>
@@ -1064,7 +1066,7 @@ const handlers = {
       () => {
         db = seed();
         initOps();
-        return save("Demo restored", () => go("Overview"));
+        return save("Demo restored", () => {Next.purgeDemo();go("Overview")});
       },
     ),
   menu: () => shell.classList.toggle("open"),
@@ -1098,7 +1100,7 @@ document.addEventListener("keydown", (e) => {
     !modal.open
   ) {
     e.preventDefault();
-    search();
+    if(role!=="Customer") handlers.search();
   }
   if (e.key === "Enter" && e.target.matches("tr[data-act]")) e.target.click();
 });

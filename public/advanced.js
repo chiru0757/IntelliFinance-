@@ -1,6 +1,6 @@
 "use strict";
 // Operational metrics are calculated from loan schedules and posted journal entries.
-const offices=branches.slice(),teamRolesUI=["Zonal Manager","Regional Manager","Branch Manager","Credit Officer","Collection Officer","Sales Officer"];
+const offices=branches.slice(),teamRolesUI=["Executive","Zonal Manager","Regional Manager","Branch Manager","Credit Officer","Collection Officer","Sales Officer"];
 let scopeGrant=null, windowKey="MTD", tourTimer, teamList=[], rankedPair=[];
 function setGrant(g){
   scopeGrant=g||null;
@@ -181,7 +181,7 @@ function customer360(c){
     ...journal(ls).map(e=>({...e,owner:e.by||"—",text:money(Math.abs(e.cash))})),
     ...ps.map(p=>({...p,date:p.created,kind:"PTP · "+bookView.ptpState(p).status,text:money(p.value)+" by "+fmt(p.due)}))].sort(byDate);
   const portrait=/^data:image\/(png|jpeg);base64,[\w+/=]+$/.test(c.photo||"")?'<img class="axPortrait" alt="Profile" src="'+esc(c.photo)+'">':avatar(c.name);
-  show("Customer 360° · "+c.name,line(portrait,btn(c.photo?"Change photo":"Add photo","portrait:"+c.id),btn("Edit profile","edit:"+c.id),btn("New loan","newloan:"+c.id,"plus","primary"))+
+  show("Customer 360° · "+c.name,line(portrait,btn("Risk history","custRisk:"+c.id,"activity"),btn("ID & statement","custID:"+c.id,"contact"),btn(c.photo?"Change photo":"Add photo","portrait:"+c.id),btn("Edit profile","edit:"+c.id),btn("New loan","newloan:"+c.id,"plus","primary"))+
     mini([["Customer",c.id],["Branch",c.branch],["Mobile",maskPhone(c)],["Email",c.email?.includes("@")?c.email[0]+"•••@"+c.email.split("@").pop():"Masked"],["Outstanding",money(s.pending)],["Overdue",money(s.late)]])+
     "<h3>Loans and verification</h3>"+table(["Loan","Status","Officer","KYC checks","Balance","Arrears"],ls.map(l=>["loan:"+l.id,l.id,tag(l.status),esc(officerFor(l)),checklist.filter(k=>doc(l,k)?.status==="Verified").length+"/"+checklist.length,l.start?money(stats(l).pending):"—",l.start?dpdPill(stats(l).days):"—"]))+
     "<h3>Instalments and DPD history</h3>"+table(["Loan","Due","EMI","Paid on","Days late"],ls.flatMap(l=>l.start?schedule(l).filter(x=>x.paid||!closedLoan(l)&&x.due<=today&&l.deal?.state!=="Approved").map(x=>["loan:"+l.id,l.id,fmt(x.due),money(x.total),fmt(x.paid),dpdPill(Math.max(0,diff(x.due,x.paid||today)))]):[]))+
@@ -235,14 +235,14 @@ function teamEditor(name){
     select("Role","access",teamRolesUI,current?.role)+'<div id="axOffice"></div>'+
     textHint("Zone and region managers can view reports. Branch managers check decisions. Sales handles applications, credit reviews documents and collections records repayments and visits."),
     name?"Update access":"Create account",async d=>{
-      const scope={role:d.access,offices:offices.filter(b=>b[group(d.access)]===d.location).map(b=>b.branch)};
+      const scope={role:d.access,offices:d.access==="Executive"?offices.map(b=>b.branch):offices.filter(b=>b[group(d.access)]===d.location).map(b=>b.branch)};
       const r=await apiCall(name?"assign":"invite",{name:name||d.name,pass:d.pass,scope,customer:"staff"});
       if(name){modal.close();toast("Access updated");return;}
       show("Save the recovery key",textHint("Keep this one-time key private for "+d.name)+ "<code>"+esc(r.recovery)+"</code>");
     });
   const sel=$("dialog [name=access]");
   sel.onchange=()=>{
-    const k=group(sel.value);
+    if(sel.value==="Executive"){$("#axOffice").innerHTML=textHint("Read-only access to all branches with masked customer contacts.");return;} const k=group(sel.value);
     $("#axOffice").innerHTML=select("Assigned "+k,"location",distinctVals(offices.map(b=>b[k])),offices.find(b=>b.branch===current?.offices[0])?.[k]);
   };
   sel.onchange();
@@ -345,6 +345,8 @@ function permittedUI(action){
   const [k,arg,dest]=action.split(":");
   const collect=role==="Collection Officer",sales=role==="Sales Officer",credit=role==="Credit Officer";
   if(k==="go"&&arg==="Import")return false;
+  if(["fieldEntry","postDraft"].includes(k))return collect;
+  if(["resolveIssue","reconcileDay"].includes(k))return false;
   if(k==="stage")return dest==="In review"?sales:canCheck();
   if(k==="customer"&&arg)return true;
   if(["bookLead","newloan","customer","edit","portrait","addborrower"].includes(k))return sales;

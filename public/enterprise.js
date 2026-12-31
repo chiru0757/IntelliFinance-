@@ -1182,7 +1182,7 @@ const menuItems = () =>
         "Reports",
         "Import",
         ...(admin() ? ["Audit"] : []),
-        "Insights", "Collection desk", "Early warnings",
+        "Insights", "Collection desk", "Early warnings", "Command centre", "Review centre", "Field desk", "Report builder",
       ];
 const reportNames = () => [
   ...Object.keys(advancedReports),

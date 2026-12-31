@@ -139,9 +139,9 @@ async function devices() {
         "",
         new Date(x.created).toLocaleString(),
         esc(x.device).slice(0, 48),
-        x.current ? "Current" : "Other",
+        x.current ? "Current" : btn("Sign out","endDevice:"+x.created),
       ]),
-    ) + line(btn("Sign out other devices", "revoke", "log-out")),
+    ) + line(btn("Sign-in history","loginLog","history"),btn("Sign out other devices", "revoke", "log-out")),
   );
 }
 async function setupOTP() {
@@ -179,7 +179,7 @@ function preferences() {
               ...(admin()
                 ? [
                     btn("Team access","team","users"),btn("Link customer","accountForm:invite"),
-                    btn("Undo last save", "restore"),
+                    btn("Undo last save", "restore"),btn("Backups","historyNext","history"),
                   ]
                 : []),
             ]
@@ -1264,7 +1264,7 @@ setInterval(async () => {
   }
 }, 30000);
 applyStyle();
-boot();
+window.addEventListener('DOMContentLoaded',boot.bind(null,undefined));
 // A smoothed transition model using only completed observation windows.
 function forecastPanel() {
   let groups = [
