@@ -20,7 +20,7 @@ const icon = (name, size = 19) =>
   '"></i>';
 const icons = () => lucide.createIcons({ attrs: { "stroke-width": 1.8 } });
 const btn = (label, act, ic = "", cls = "") =>
-  '<button class="' +
+  '<button type="button" class="' +
   cls +
   '" data-act="' +
   act +
@@ -71,16 +71,123 @@ const headerAction = {
   Repayments: ["Record payment", "pickpay"],
   Collections: ["New task", "task"],
 };
+// Navigation only: never replay an action or roll back a saved workspace.
+const workspaceTrail = (() => {
+  let pages = [], dialogs = [], current = null, leaving = null, revision;
+  function reset() {
+    pages = [];
+    dialogs = [];
+    current = leaving = null;
+    revision = undefined;
+  }
+  const snapshot = () => ({
+    page, filter, query, limit, range, viewCustomer, fromDate, through,
+    targetRate, trialCost, period, bookQuery, bookLimit,
+    geo: {...focusGeo}, office: {...collectionOffice}, portfolio: bookView.position()
+  });
+  // Search, show more, the chart period and scenario inputs update in place.
+  function sync() {
+    if (current && current.page === page)
+      Object.assign(current, {filter, query, limit, range, targetRate, trialCost});
+  }
+  function scrollState(root) {
+    return [...root.querySelectorAll(".scroll, .cells, .bkTabs, aside")].map(el=>[el.scrollLeft,el.scrollTop]);
+  }
+  function applyScroll(root, positions) {
+    root.querySelectorAll(".scroll, .cells, .bkTabs, aside").forEach((el,i)=>{
+      if(positions[i]) [el.scrollLeft,el.scrollTop] = positions[i];
+    });
+  }
+  function rememberDialog() {
+    // Detached DOM preserves event handlers, form inputs and expanded rows.
+    // Skip credentials, one-time keys and uploads.
+    if (modal.querySelector('input[type=password],input[type=file],input[autocomplete="one-time-code"],code')) return null;
+    return {nodes:[...modal.childNodes], className:modal.className,
+      y:modal.scrollTop, positions:scrollState(modal), focus:document.activeElement};
+  }
+  function restoreDialog(entry) {
+    modal.className = entry.className;
+    modal.replaceChildren(...entry.nodes);
+    if (!modal.open) modal.showModal();
+    (modal.contains(entry.focus) ? entry.focus : modal.querySelector(".navBack"))?.focus({preventScroll:true});
+    modal.scrollTop = entry.y;
+    applyScroll(modal,entry.positions);
+  }
+  function enteringDialog() {
+    if (!modal.open) { dialogs = []; return; }
+    const previous = rememberDialog();
+    if (previous) {
+      dialogs.push(previous);
+      if (dialogs.length > 15) dialogs.shift();
+    }
+  }
+  function leaveDialog() {
+    if (!modal.open) return;
+    const top = rememberDialog();
+    if (db && top) leaving = {top, parents:dialogs};
+    dialogs = [];
+    modal.close();
+  }
+  function enterPage() {
+    if (version !== revision) {
+      // Updated data must always render from the current book.
+      for (const item of pages) item.popup = null;
+      dialogs = [];
+      leaving = null;
+      revision = version;
+    }
+    const next = snapshot();
+    if (current && (leaving || JSON.stringify(current)!==JSON.stringify(next))) {
+      pages.push({state:current, y:window.scrollY, positions:scrollState(shell), popup:leaving});
+      if (pages.length>40) pages.shift();
+    }
+    current = next;
+    leaving = null;
+    return pages.length ? btn("Back","back","arrow-left","navBack") : "";
+  }
+  function back() {
+    if (locked) return;
+    if (modal.open) {
+      const previous = dialogs.pop();
+      if (previous) restoreDialog(previous);
+      else modal.close();
+      return;
+    }
+    const item = pages.pop();
+    if (!item || !db) return;
+    const s = item.state;
+    ({page, filter, query, limit, range, viewCustomer, fromDate, through,
+      targetRate, trialCost, period, bookQuery, bookLimit} = s);
+    focusGeo = {...s.geo};
+    collectionOffice = {...s.office};
+    bookView.restorePosition(s.portfolio);
+    current = leaving = null;
+    render();
+    window.scrollTo(0,item.y);
+    applyScroll(shell,item.positions);
+    if (item.popup) {
+      dialogs = item.popup.parents;
+      restoreDialog(item.popup.top);
+    } else {
+      shell.querySelector(".screenHeading .navBack, .screenHeading h1")?.focus({preventScroll:true});
+    }
+  }
+  return {reset, sync, enterPage, enteringDialog, leaveDialog, back,
+    dismiss:()=>{dialogs=[];modal.close();}};
+})();
+
 function go(p, f = "") {
+  if (p === "Collections") { selectCollectionOffice(f); f = ""; }
   page = p;
   filter = f;
   query = "";
   limit = 12;
-  modal.close();
+  workspaceTrail.leaveDialog();
   render();
   window.scrollTo(0, 0);
 }
 function render() {
+  const backButton = workspaceTrail.enterPage();
   let scroll = $("aside")?.scrollTop || 0;
   const alerts = risk(),
     action = headerAction[page];
@@ -121,7 +228,7 @@ function render() {
     btn("Ask", "ask", "sparkles", "ask") +
     '<button class="search" data-act="search">' +
     icon("search", 18) +
-    '<span>Search customers, loans...</span><kbd>Ctrl K</kbd></button><div class="spacer"></div><div class="date">' +
+    '<span>Search or run a command</span><kbd>Ctrl K</kbd></button><div class="spacer"></div><div class="date">' +
     icon("calendar-days", 17) +
     fmt(today) +
     "</div>" +
@@ -138,9 +245,10 @@ function render() {
     "</small></span>" +
     icon("chevron-down", 15) +
     "</button></header>" +
-    '<div class="content"><div class="title"><h1>' +
-    (page === "Overview" ? "National overview" : page) +
-    '</h1><div class="row">' +
+    '<div class="content"><div class="title"><div class="screenHeading">' +
+    backButton + '<h1 tabindex="-1">' +
+    (page === "Overview" ? "Portfolio overview" : page) +
+    '</h1></div><div class="row">' +
     (page === "Overview" || page === "Reports"
       ? btn("Export", "export", "download", "export")
       : "") +
@@ -164,6 +272,9 @@ function render() {
           : (page === "Risk alerts" ? managementAlerts() : "") + listPage()) +
     "</div></main>";
   decorate();
+  glassDashboard();
+  upgradeUI();
+  if(typeof Next!=="undefined")Next.enhance();
   $("aside").scrollTop = scroll;
   icons();
 }
@@ -210,121 +321,16 @@ function series(v, w, h, max, id, c, small = false) {
   );
 }
 function overview() {
-  let a = active(),
-    o = overdue(),
-    flow = flows(12),
-    collections = sum(
-      journal().filter((e) => e.kind.includes("EMI")),
-      (e) => e.cash,
-    );
-  let metrics = [
-    [
-      "Total disbursed",
-      "banknote",
-      sum(funded(), (l) => l.amount),
-      funded().length + " funded loans",
-      flow.a,
-      "Loans",
-    ],
-    [
-      "Active loans",
-      "layers-3",
-      a.length,
-      db.customers.length + " customers",
-      flow.periods.map(
-        (m) =>
-          funded().filter(
-            (l) =>
-              l.start.slice(0, 7) <= m &&
-              (l.status === "Active" ||
-                (l.deal?.closed || l.payments.at(-1) || today).slice(0, 7) > m),
-          ).length,
-      ),
-      "Loans:Active",
-    ],
-    [
-      "EMI collected",
-      "wallet",
-      collections,
-      "Includes partial EMIs",
-      flow.b,
-      "Repayments",
-    ],
-    [
-      "Overdue amount",
-      "clock-3",
-      sum(o, (l) => stats(l).overdue),
-      o.length + " accounts",
-      flow.periods.map((m) =>
-        sum(o, (l) =>
-          sum(
-            stats(l).plan.filter(
-              (x) => !x.paid && x.due < today && x.due.slice(0, 7) === m,
-            ),
-            (x) => x.total,
-          ),
-        ),
-      ),
-      "Collections",
-    ],
-  ];
-  return (
-    quickLinks() +
-    '<section class="metrics">' +
-    metrics
-      .map(([label, ic, n, s, v, p], i) => {
-        let c = [colors[0], colors[2], colors[1], "#ff91ae"][i];
-        let values = v.slice(-9),
-          low = Math.min(...values) * 0.8;
-        return (
-          '<button class="glass metric" style="--accent:' +
-          c +
-          '" data-act="go:' +
-          p +
-          '" title="' +
-          label +
-          " · " +
-          (i === 1 ? n : money(n)) +
-          '"><div class="row"><i class="tile">' +
-          icon(ic, 19) +
-          "</i>" +
-          label +
-          "</div><strong>" +
-          (i === 1 ? n : compact(n)) +
-          "</strong><small>" +
-          s +
-          '</small><svg class="spark" viewBox="0 0 100 45" preserveAspectRatio="none">' +
-          series(
-            values.map((v) => v - low),
-            100,
-            32,
-            Math.max(...values) - low,
-            i,
-            c,
-            true,
-          ) +
-          "</svg></button>"
-        );
-      })
-      .join("") +
-    '</section><div class="panels"><section class="glass trend">' +
-    trend() +
-    "</section>" +
-    donut() +
-    "</div>" +
-    pulse() +
-    '<section class="glass recent"><div class="sectiontitle"><h2>Recent applications</h2>' +
-    btn("View all", "go:Loans", "", "link") +
-    "</div>" +
-    table(loanHead, loanRows(db.loans.slice(0, 5))) +
-    "</section>"
-  );
+  const charts = '<div class="panels overviewCharts">' + donut() +
+    '<section class="glass trend">' + trend() + '</section></div>';
+  return bookView.overview((typeof Next==="undefined"?"":Next.hero())+charts) + quickLinks() +
+    (bookView.locations().length === branches.length ? pulse() : "");
 }
 function dot(i) {
   return '<i class="dot" style="--dot:' + colors[i] + '"></i>';
 }
 function trend() {
-  let { a, b, periods } = flows(range),
+  let { a, b, periods } = bookView.flow(range),
     max = Math.max(400000, Math.ceil(Math.max(...a, ...b) / 400000) * 400000);
   return (
     '<div class="sectiontitle"><h2>Loan activity</h2><select aria-label="Chart period" id="range">' +
@@ -385,51 +391,39 @@ function trend() {
   );
 }
 function donut() {
-  let a = active(),
-    total = a.length,
-    parts = products.map((p) => a.filter((l) => l.product === p).length),
-    offset = 0;
-  return (
-    '<section class="glass portfolio"><div class="sectiontitle"><h2>Loan portfolio</h2>' +
-    btn("", "breakdown", "info", "info") +
-    '</div><div class="split"><div class="ring"><svg viewBox="0 0 140 140"><circle cx="70" cy="70" r="58" fill="none" stroke="#ffffff10" stroke-width="17"/>' +
-    parts
-      .map((n, i) => {
-        let len = (n / (total || 1)) * 100,
-          html =
-            '<circle pathLength="100" transform="rotate(-90 70 70)" cx="70" cy="70" r="58" fill="none" stroke="' +
-            colors[i] +
-            '" stroke-width="17" stroke-dasharray="' +
-            Math.max(0, len - 0.84) +
-            ' 100" stroke-dashoffset="-' +
-            offset +
-            '"><title>' +
-            products[i] +
-            " · " +
-            n +
-            "</title></circle>";
-        offset += len;
-        return html;
-      })
-      .join("") +
-    "</svg><div><strong>" +
-    total +
-    '</strong><small>Active loans</small></div></div><div class="parts">' +
-    parts
-      .map(
-        (n, i) =>
-          '<button data-act="go:Loans:' +
-          products[i] +
-          '">' +
-          dot(i) +
-          products[i] +
-          "<b>" +
-          n +
-          "</b></button>",
-      )
-      .join("") +
-    "</div></div></section>"
-  );
+  const live = bookView.loans().filter(l => l.status === "Active");
+  const parts = products.map(product => {
+    const loans = live.filter(l => l.product === product);
+    return {product, count: loans.length, value: sum(loans, l => Math.max(0, stats(l).pending))};
+  });
+  const total = sum(parts, part => part.value);
+  let offset = 0;
+  const arcs = parts.map(({product, value}, i) => {
+    if (!value) return "";
+    const length = value * 100 / total;
+    const gap = length === 100 ? 0 : Math.min(.84, length / 5);
+    const arc = `<circle pathLength="100" transform="rotate(-90 70 70)" cx="70" cy="70" r="58"
+      fill="none" stroke="${colors[i]}" stroke-width="17" stroke-dasharray="${length-gap} 100"
+      stroke-dashoffset="-${offset}" data-act="bookProduct:${product}">
+      <title>${product} · ${money(value)} · ${pct(value,total)}</title></circle>`;
+    offset += length;
+    return arc;
+  }).join("");
+  return `<section class="glass portfolio"><div class="sectiontitle"><h2>Loan portfolio</h2>
+    ${btn("", "bookDetail:portfolio", "info", "info")}</div>
+    <div class="split"><div class="ring">
+      <svg viewBox="0 0 140 140" aria-label="Outstanding principal by product">
+        <circle cx="70" cy="70" r="58" fill="none" stroke="#9999bd26" stroke-width="17"/>${arcs}
+      </svg>
+      <button class="ringValue" title="${money(total)}" data-act="bookDetail:portfolio">
+        <strong>${compact(total)}</strong><small>${live.length} active loans</small>
+      </button>
+    </div>
+    <div class="parts">${parts.map(({product,count,value},i) =>
+      `<button data-act="bookProduct:${product}" title="${money(value)} · ${pct(value,total)}">
+        ${dot(i)}<span>${product}<small>${count} ${count===1?"loan":"loans"}</small></span>
+        <b>${compact(value)}</b></button>`).join("")}</div>
+    </div></section>`;
 }
 const loanHead = [
   "Applicant",
@@ -469,6 +463,7 @@ function table(head, rows) {
   );
 }
 function dataset(p) {
+  if(Object.hasOwn(advancedReports,p))return advancedReports[p]();
   if (customReports.includes(p)) return extraReport(p);
   let ls = db.loans;
   switch (p) {
@@ -494,7 +489,7 @@ function dataset(p) {
           "customer:" + c.id,
           person(c),
           c.id,
-          esc(c.phone),
+          esc(maskPhone(c)),
           esc(c.city),
           ls.filter((l) => l.customer === c.id).length,
           fmt(c.created),
@@ -543,8 +538,10 @@ function dataset(p) {
         [
           "Borrower",
           "Loan ID",
+          "Branch",
           "Overdue",
           "Days late",
+          "Promise to pay",
           "Last follow-up",
           "Open tasks",
         ],
@@ -552,8 +549,10 @@ function dataset(p) {
           "loan:" + l.id,
           person(borrower(l)),
           l.id,
+          esc(l.branch),
           money(stats(l).overdue),
-          stats(l).days,
+          dpdPill(stats(l).days),
+          bookView.promiseLabel(l),
           fmt(db.notes.find((n) => n.loan === l.id)?.date),
           db.tasks.filter((t) => t.loan === l.id && !t.done).length,
         ]),
@@ -612,10 +611,11 @@ function listPage() {
     Documents:
       "Open a document to upload a sample, extract text or record a review.",
     Collections:
-      "Select an overdue loan to record a payment, log a follow-up or assign a task.",
+      (cloud ? "" : "Fictional accounts · ") + "Select a loan to record an EMI, promise to pay or follow-up.",
     Repayments: "Select a loan to view the EMI schedule and record a payment.",
   };
   return (
+    (page === "Collections" ? collectionFilters() : "") +
     (help[page] ? '<p class="help">' + help[page] + "</p>" : "") +
     '<section class="glass list"><div class="sectiontitle"><label class="search">' +
     icon("search", 17) +
@@ -645,6 +645,7 @@ function listPage() {
 }
 function results() {
   let [head, rows] = dataset(page);
+  if (page === "Collections") rows = rows.filter(r => collectionMatches(loan(r[2])));
   rows = rows.filter(
     (r) =>
       (!filter ||
@@ -660,7 +661,7 @@ function results() {
     Math.min(rows.length, limit) +
     " of " +
     rows.length +
-    " records" +
+    (rows.length === 1 ? " record" : " records") +
     (rows.length > limit ? btn("Show more", "more") : "") +
     "</footer>"
   );
